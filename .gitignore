@@ -1,0 +1,6 @@
+node_modules/
+.venv-tts/
+.env
+out/
+episodes/*/output.mp4
+.DS_Store

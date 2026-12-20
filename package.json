@@ -1,0 +1,31 @@
+{
+  "name": "song-nuoc-studio",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio",
+    "studio": "remotion studio",
+    "render": "remotion render AmThucSongNuoc out/video.mp4",
+    "render:short": "remotion render AmThucShort out/short.mp4",
+    "dashboard": "node --env-file-if-exists=.env server.mjs",
+    "youtube:auth": "node --env-file-if-exists=.env scripts/youtube-auth.mjs",
+    "tts": ".venv-tts/bin/python scripts/tts-vieneu.py",
+    "still": "remotion still AmThucSongNuoc out/thumbnail.png --frame=150",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "@remotion/transitions": "^4.0.550",
+    "googleapis": "^191.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "script": "approved",
+  "video": "ready",
+  "upload": "idle",
+  "renderLog": "Your macOS version is older than macOS 15 (Sequoia). Some features such as rendering may not work.\n",
+  "videoId": null,
+  "videoUrl": null,
+  "error": null,
+  "updatedAt": "2026-12-20T00:21:40.155Z"
+}

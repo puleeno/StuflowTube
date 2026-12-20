@@ -1,0 +1,100 @@
+{
+  "episode": {
+    "channel": "Ẩm Thực Miền Sông Nước",
+    "brandTag": "Ẩm thực miền Tây",
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "publish": {
+      "title": "Hương Vị Chợ Nổi | Ẩm Thực Miền Sông Nước",
+      "description": "Một ngày ăn uống trên sông nước miền Tây: chợ nổi Cái Răng, bánh xèo giòn rụm và canh chua cá linh bông điên điển.\n\n#amthucmientay #chonoicairang #amthucsongnuoc",
+      "tags": [
+        "ẩm thực miền Tây",
+        "chợ nổi Cái Răng",
+        "bánh xèo",
+        "canh chua cá linh",
+        "món ngon miền Tây"
+      ],
+      "privacyStatus": "private",
+      "categoryId": "22"
+    },
+    "scenes": [
+      {
+        "type": "hook",
+        "episodeLabel": "Tập 01",
+        "title": "Chợ nổi Cái Răng, chợ họp từ lúc trời chưa sáng",
+        "subtitle": "Một ngày ăn uống trên sông nước miền Tây",
+        "image": "images/cho-noi.png",
+        "durationInSeconds": 6.5,
+        "voiceover": "audio/tap-01/01-hook.wav"
+      },
+      {
+        "type": "title",
+        "episodeLabel": "Tập 01",
+        "title": "Hương Vị Chợ Nổi",
+        "subtitle": "Bánh xèo · Canh chua cá linh · Bếp quê ven sông",
+        "image": "images/cho-noi.png",
+        "durationInSeconds": 5.5,
+        "voiceover": "audio/tap-01/02-title.wav"
+      },
+      {
+        "type": "story",
+        "kicker": "Bến sông sớm mai",
+        "captions": [
+          "Năm giờ sáng, sương còn phủ mặt sông.",
+          "Từng con thuyền chở đầy trái cây, rau củ đã tấp vào chợ.",
+          "Tiếng rao, tiếng mái chèo hòa vào nhau, mở ra một ngày mới."
+        ],
+        "image": "images/bep-que.png",
+        "durationInSeconds": 11.0,
+        "voiceover": "audio/tap-01/03-story.wav"
+      },
+      {
+        "type": "dish",
+        "kicker": "Món 01 · Bánh xèo miền Tây",
+        "title": "Bánh xèo giòn rụm",
+        "captions": [
+          "Bánh xèo miền Tây to bằng cái mâm, đổ trên lửa rơm.",
+          "Nhân tôm, thịt ba chỉ, giá và củ sắn, thơm nức mũi.",
+          "Cuốn với rau rừng, chấm nước mắm chua ngọt.",
+          "Ăn một miếng là nhớ luôn cái nắng buổi chiều bên sông."
+        ],
+        "image": "images/banh-xeo.png",
+        "durationInSeconds": 13.5,
+        "voiceover": "audio/tap-01/04-dish.wav"
+      },
+      {
+        "type": "dish",
+        "kicker": "Món 02 · Canh chua cá linh",
+        "title": "Canh chua cá linh bông điên điển",
+        "captions": [
+          "Mùa nước nổi, cá linh về nhiều, bông điên điển nở vàng cả bờ.",
+          "Nồi canh chua nêm me, thêm cà chua, đậu bắp và rau om.",
+          "Vị chua thanh, vị ngọt của cá, vị bùi của bông.",
+          "Đây là món ăn của mùa nước, chỉ miền Tây mới có."
+        ],
+        "image": "images/canh-chua.png",
+        "durationInSeconds": 15.0,
+        "voiceover": "audio/tap-01/05-dish.wav"
+      },
+      {
+        "type": "quote",
+        "text": "Sông nước cho ta con cá, nồi canh. Bếp quê cho ta vị nhớ.",
+        "author": "Ẩm Thực Miền Sông Nước",
+        "image": "images/bep-que.png",
+        "durationInSeconds": 5,
+        "voiceover": "audio/tap-01/06-quote.wav"
+      },
+      {
+        "type": "outro",
+        "title": "Còn nhiều món ngon đang chờ bạn",
+        "message": "Đăng ký kênh để cùng mình đi hết các chợ nổi và bếp quê miền Tây.",
+        "buttonLabel": "Đăng ký kênh",
+        "handle": "@amthucsongnuoc",
+        "image": "images/cho-noi.png",
+        "durationInSeconds": 7.5,
+        "voiceover": "audio/tap-01/07-outro.wav"
+      }
+    ]
+  }
+}
