@@ -25,7 +25,7 @@
         "title": "Chợ nổi Cái Răng, chợ họp từ lúc trời chưa sáng",
         "subtitle": "Một ngày ăn uống trên sông nước miền Tây",
         "image": "images/cho-noi.png",
-        "durationInSeconds": 6.5,
+        "durationInSeconds": 7.5,
         "voiceover": "audio/tap-01/01-hook.wav"
       },
       {
@@ -34,7 +34,7 @@
         "title": "Hương Vị Chợ Nổi",
         "subtitle": "Bánh xèo · Canh chua cá linh · Bếp quê ven sông",
         "image": "images/cho-noi.png",
-        "durationInSeconds": 5.5,
+        "durationInSeconds": 6.5,
         "voiceover": "audio/tap-01/02-title.wav"
       },
       {
@@ -46,7 +46,7 @@
           "Tiếng rao, tiếng mái chèo hòa vào nhau, mở ra một ngày mới."
         ],
         "image": "images/bep-que.png",
-        "durationInSeconds": 11.0,
+        "durationInSeconds": 13.0,
         "voiceover": "audio/tap-01/03-story.wav"
       },
       {
@@ -60,7 +60,7 @@
           "Ăn một miếng là nhớ luôn cái nắng buổi chiều bên sông."
         ],
         "image": "images/banh-xeo.png",
-        "durationInSeconds": 13.5,
+        "durationInSeconds": 15.5,
         "voiceover": "audio/tap-01/04-dish.wav"
       },
       {
@@ -74,7 +74,7 @@
           "Đây là món ăn của mùa nước, chỉ miền Tây mới có."
         ],
         "image": "images/canh-chua.png",
-        "durationInSeconds": 15.0,
+        "durationInSeconds": 17.0,
         "voiceover": "audio/tap-01/05-dish.wav"
       },
       {
@@ -82,7 +82,7 @@
         "text": "Sông nước cho ta con cá, nồi canh. Bếp quê cho ta vị nhớ.",
         "author": "Ẩm Thực Miền Sông Nước",
         "image": "images/bep-que.png",
-        "durationInSeconds": 5,
+        "durationInSeconds": 5.5,
         "voiceover": "audio/tap-01/06-quote.wav"
       },
       {
@@ -92,7 +92,7 @@
         "buttonLabel": "Đăng ký kênh",
         "handle": "@amthucsongnuoc",
         "image": "images/cho-noi.png",
-        "durationInSeconds": 7.5,
+        "durationInSeconds": 8.0,
         "voiceover": "audio/tap-01/07-outro.wav"
       }
     ]
