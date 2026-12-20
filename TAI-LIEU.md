@@ -1,6 +1,6 @@
-# Tài liệu dự án Ẩm Thực Miền Sông Nước
+# Tài liệu dự án StuflowTube
 
-Dự án này làm video cho kênh YouTube "Ẩm Thực Miền Sông Nước" bằng Remotion.
+StuflowTube là ứng dụng studio làm video cho kênh YouTube "Ẩm Thực Miền Sông Nước" (sông nước miền Tây), dùng Remotion.
 Mỗi tập đi qua 4 bước: kịch bản → giọng đọc → render → upload YouTube.
 Mỗi bước đều cần người duyệt trước khi sang bước sau.
 
@@ -40,13 +40,19 @@ Mỗi bước đều cần người duyệt trước khi sang bước sau.
 │   └── data/                 Dữ liệu mẫu cho Studio
 ├── scripts/
 │   ├── tts-vieneu.py         Tạo giọng đọc cho một tập
-│   └── youtube-auth.mjs      Lấy refresh token YouTube
+│   ├── youtube-auth.mjs      Lấy refresh token YouTube
+│   └── build-compositor.mjs  Build Rust compositor và chép vào node_modules
 ├── studio/                   Giao diện studio (React + @remotion/player)
 │   ├── index.html
 │   ├── main.tsx              Điểm vào, đặt nền media /media/
 │   ├── Studio.tsx            Xem trước, timeline, sửa kịch bản, duyệt
 │   └── styles.css
 ├── studio-dist/              Bản build của studio (npm run studio:build)
+├── native/compositor/        Source Rust của Remotion compositor (từ remotion-main)
+│   ├── rust/                 Mã nguồn Rust (main.rs, commands/, ...)
+│   ├── ffmpeg/               Wrapper Rust + binding cho FFmpeg
+│   ├── Cargo.toml            Cấu hình crate remotion-renderer
+│   └── Cargo.lock            Khoá phiên bản thư viện
 ├── lib/
 │   ├── render-queue.mjs      Hàng đợi render (dùng code của Remotion)
 │   └── youtube.mjs           Hàm upload video lên YouTube
@@ -245,6 +251,20 @@ Lưu ý: chữ của `hook`, `title`, `quote`, `outro` hiện theo frame cố đ
 Remotion đóng gói code React, mở Chromium không giao diện, chụp từng frame
 dưới dạng JPEG, rồi dùng ffmpeg đi kèm để ghép thành MP4 (H.264 + AAC).
 File cũ bị ghi đè. Trình kết xuất đồ họa là ANGLE.
+
+**Sửa engine Rust (compositor)**
+
+Source Rust nằm ở `native/compositor/` (chép từ `remotion-main/packages/compositor`).
+Sau khi sửa `native/compositor/rust/`, chạy:
+
+```bash
+npm run compositor:build
+```
+
+Lệnh này tải FFmpeg (nếu chưa có), chạy `cargo build --release`, rồi chép
+binary mới vào `node_modules/@remotion/compositor-darwin-arm64/remotion`.
+Sau đó khởi động lại server (`npm run dashboard`).
+Thư mục `target/` và `ffmpeg/sys/zips/` được bỏ qua khi commit.
 
 Ba cách render:
 

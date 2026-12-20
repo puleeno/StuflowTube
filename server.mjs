@@ -577,6 +577,76 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/api/episodes') {
+      const body = await readBody(req);
+      const ids = await listEpisodeIds();
+      let next = 1;
+      for (const existing of ids) {
+        const m = /^tap-(\d+)$/.exec(existing);
+        if (m) next = Math.max(next, Number(m[1]) + 1);
+      }
+      const id = `tap-${String(next).padStart(2, '0')}`;
+      const label = `Tập ${String(next).padStart(2, '0')}`;
+      const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Tập mới';
+      const episode = {
+        channel: 'Ẩm Thực Miền Sông Nước',
+        brandTag: 'Ẩm thực miền Tây',
+        fps: 30,
+        width: 1920,
+        height: 1080,
+        publish: {
+          title: `${title} | Ẩm Thực Miền Sông Nước`,
+          description: '',
+          tags: [],
+          privacyStatus: 'private',
+          categoryId: '22',
+        },
+        scenes: [
+          {
+            type: 'hook',
+            episodeLabel: label,
+            title,
+            subtitle: 'Một ngày ăn uống trên sông nước miền Tây',
+            durationInSeconds: 7,
+          },
+          {
+            type: 'title',
+            episodeLabel: label,
+            title,
+            subtitle: 'Ẩm thực miền sông nước',
+            durationInSeconds: 6,
+          },
+          {
+            type: 'story',
+            kicker: 'Bến sông sớm mai',
+            captions: ['Năm giờ sáng, sương còn phủ mặt sông.'],
+            durationInSeconds: 8,
+          },
+          {
+            type: 'dish',
+            kicker: 'Món 01',
+            title: 'Tên món ăn',
+            captions: ['Mô tả món ăn.'],
+            durationInSeconds: 10,
+          },
+          {
+            type: 'outro',
+            title: 'Còn nhiều món ngon đang chờ bạn',
+            message: 'Đăng ký kênh để cùng mình đi hết các chợ nổi và bếp quê miền Tây.',
+            buttonLabel: 'Đăng ký kênh',
+            handle: '@amthucsongnuoc',
+            durationInSeconds: 7,
+          },
+        ],
+      };
+      const dir = episodeDir(id);
+      await fsp.mkdir(dir, {recursive: true});
+      await fsp.writeFile(path.join(dir, 'props.json'), JSON.stringify({episode}, null, 2) + '\n', 'utf8');
+      await writeStatus(id, defaultStatus());
+      sendJson(res, 200, {ok: true, id});
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/episodes') {
       const ids = await listEpisodeIds();
       const list = [];
@@ -776,7 +846,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Sông Nước Studio: http://127.0.0.1:${PORT}`);
+  console.log(`StuflowTube: http://127.0.0.1:${PORT}`);
   console.log(
     hasYoutubeCredentials()
       ? 'YouTube: đã có thông tin đăng nhập trong .env'

@@ -1,5 +1,5 @@
 {
-  "name": "song-nuoc-studio",
+  "name": "stuflowtube",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -8,6 +8,7 @@
     "render": "remotion render AmThucSongNuoc out/video.mp4",
     "render:short": "remotion render AmThucShort out/short.mp4",
     "dashboard": "node --env-file-if-exists=.env server.mjs",
+    "compositor:build": "node scripts/build-compositor.mjs",
     "studio:build": "esbuild studio/main.tsx --bundle --outdir=studio-dist --minify --jsx=automatic --loader:.css=css --define:process.env.NODE_ENV='\"production\"' --log-level=warning",
     "youtube:auth": "node --env-file-if-exists=.env scripts/youtube-auth.mjs",
     "tts": ".venv-tts/bin/python scripts/tts-vieneu.py",

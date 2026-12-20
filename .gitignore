@@ -1,4 +1,6 @@
 node_modules/
+native/compositor/target/
+native/compositor/ffmpeg/sys/zips/
 .venv-tts/
 .env
 out/

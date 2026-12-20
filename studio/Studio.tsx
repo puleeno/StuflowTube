@@ -47,6 +47,9 @@ type AnyScene = SceneData & Record<string, any>;
 
 const TRANSITION_FRAMES = 15;
 const PPS = 20; // pixel mỗi giây trên timeline
+const SCENE_MIME = 'application/x-stuflow-scene';
+const MEDIA_MIME = 'application/x-stuflow-media';
+type MediaDrop = {field: 'image' | 'video' | 'voiceover'; value: string};
 const VOICES = ['Thục Đoan', 'Mỹ Duyên', 'Kim Thanh', 'Thái Sơn', 'Minh Triết', 'Đức Trí', 'Thùy Dung', 'Adam'];
 const SCENE_LABELS: Record<SceneType, string> = {
   hook: 'Mở đầu',
@@ -130,11 +133,14 @@ type TimelineProps = {
   onSelect: (index: number) => void;
   onSeek: (sec: number) => void;
   onResizeScene: (index: number, seconds: number) => void;
+  onReorderScene: (from: number, to: number) => void;
+  onDropMedia: (index: number, drop: MediaDrop) => void;
 };
 
-const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, onSeek, onResizeScene}) => {
+const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, onSeek, onResizeScene, onReorderScene, onDropMedia}) => {
   const fps = episode.fps || 30;
   const contentRef = useRef<HTMLDivElement>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
 
   const blocks: Block[] = useMemo(() => {
     let cursor = 0;
@@ -227,17 +233,54 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
                 return (
                   <div
                     key={b.index}
-                    className={`tl-block scene${active ? ' selected' : ''}`}
+                    className={`tl-block scene${active ? ' selected' : ''}${dragOver === b.index ? ' drop-target' : ''}`}
                     style={{
                       left: b.startSec * PPS,
                       width: Math.max(6, b.durSec * PPS),
                       borderColor: SCENE_COLORS[s.type],
                     }}
+                    draggable
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       onSelect(b.index);
                       onSeek(b.startSec + 0.01);
                     }}
+                    onDragStart={(e) => {
+                      if ((e.target as HTMLElement).closest('.tl-resize')) {
+                        e.preventDefault();
+                        return;
+                      }
+                      e.dataTransfer.setData(SCENE_MIME, String(b.index));
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      const types = Array.from(e.dataTransfer.types);
+                      if (types.includes(SCENE_MIME) || types.includes(MEDIA_MIME)) {
+                        e.preventDefault();
+                        if (dragOver !== b.index) setDragOver(b.index);
+                      }
+                    }}
+                    onDragLeave={() => setDragOver((cur) => (cur === b.index ? null : cur))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDragOver(null);
+                      const mediaRaw = e.dataTransfer.getData(MEDIA_MIME);
+                      if (mediaRaw) {
+                        try {
+                          onDropMedia(b.index, JSON.parse(mediaRaw) as MediaDrop);
+                        } catch {
+                          // bỏ qua dữ liệu kéo thả sai
+                        }
+                        return;
+                      }
+                      const sceneRaw = e.dataTransfer.getData(SCENE_MIME);
+                      if (sceneRaw !== '') {
+                        const from = Number(sceneRaw);
+                        if (Number.isInteger(from) && from !== b.index) onReorderScene(from, b.index);
+                      }
+                    }}
+                    onDragEnd={() => setDragOver(null)}
                     title={`${SCENE_LABELS[s.type]}: ${sceneTitle(s)} (${s.durationInSeconds}s)`}
                   >
                     {s.image ? <img className="tl-thumb" src={`/media/${s.image}`} alt="" draggable={false} /> : null}
@@ -466,6 +509,59 @@ const Inspector: React.FC<InspectorProps> = ({episode, sceneIndex, media, onPatc
             options={media.audio}
             onChange={(v) => patch({voiceover: v})}
           />
+
+          <div className="divider" />
+          <div className="section-title">Thư viện — kéo vào cảnh hoặc khung xem</div>
+          <div className="media-lib">
+            {media.images.map((value) => (
+              <div
+                key={`i-${value}`}
+                className={`media-chip img${scene.image === value ? ' active' : ''}`}
+                draggable
+                title={value}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'image', value} satisfies MediaDrop));
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                onClick={() => patch({image: value})}
+              >
+                <img src={`/media/${value}`} alt="" draggable={false} />
+              </div>
+            ))}
+            {media.videos.map((value) => (
+              <div
+                key={`v-${value}`}
+                className={`media-chip text${scene.video === value ? ' active' : ''}`}
+                draggable
+                title={value}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'video', value} satisfies MediaDrop));
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                onClick={() => patch({video: value})}
+              >
+                🎬 {value.split('/').pop()}
+              </div>
+            ))}
+            {media.audio.map((value) => (
+              <div
+                key={`a-${value}`}
+                className={`media-chip text${scene.voiceover === value ? ' active' : ''}`}
+                draggable
+                title={value}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'voiceover', value} satisfies MediaDrop));
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                onClick={() => patch({voiceover: value})}
+              >
+                ♪ {value.split('/').pop()}
+              </div>
+            ))}
+            {media.images.length + media.videos.length + media.audio.length === 0 ? (
+              <div className="hint">Chưa có file media trong public/.</div>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -570,6 +666,17 @@ export const Studio: React.FC = () => {
   const [voice, setVoice] = useState('Thục Đoan');
   const [toast, setToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [panelW, setPanelW] = useState<{left: number; right: number}>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('stuflow-panels') || 'null');
+      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.right)) {
+        return {left: Math.min(420, Math.max(150, saved.left)), right: Math.min(560, Math.max(240, saved.right))};
+      }
+    } catch {
+      // dùng mặc định
+    }
+    return {left: 220, right: 340};
+  });
 
   const playerRef = useRef<PlayerRef>(null);
   const dirtyRef = useRef(false);
@@ -678,6 +785,73 @@ export const Studio: React.FC = () => {
     setDirty(true);
   };
 
+  const reorderScene = (from: number, to: number) => {
+    setEpisode((prev) => {
+      if (!prev || from === to) return prev;
+      const scenes = [...prev.scenes];
+      const [moved] = scenes.splice(from, 1);
+      scenes.splice(to, 0, moved);
+      return {...prev, scenes};
+    });
+    setSelected(to);
+    dirtyRef.current = true;
+    setDirty(true);
+  };
+
+  const dropMedia = (index: number, drop: MediaDrop) => {
+    patchScene(index, {[drop.field]: drop.value});
+    setSelected(index);
+    const label = drop.field === 'image' ? 'ảnh nền' : drop.field === 'video' ? 'video nền' : 'giọng đọc';
+    showToast(`Đã gán ${label} cho cảnh ${index + 1}. Lưu để áp dụng.`);
+  };
+
+  const startPanelResize = (side: 'left' | 'right', e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const start = panelW;
+    const move = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX;
+      const next =
+        side === 'left'
+          ? {...start, left: Math.min(420, Math.max(150, start.left + delta))}
+          : {...start, right: Math.min(560, Math.max(240, start.right - delta))};
+      setPanelW(next);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setPanelW((cur) => {
+        try {
+          window.localStorage.setItem('stuflow-panels', JSON.stringify(cur));
+        } catch {
+          // bỏ qua
+        }
+        return cur;
+      });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const createEpisode = async () => {
+    if (dirty && !window.confirm('Có thay đổi chưa lưu. Vẫn tạo tập mới?')) return;
+    setBusyAction('new');
+    try {
+      const data = await api<{id: string}>('/api/episodes', {
+        method: 'POST',
+        body: JSON.stringify({title: 'Tập mới'}),
+      });
+      dirtyRef.current = false;
+      await loadList();
+      setId(data.id);
+      showToast(`Đã tạo ${data.id}. Sửa kịch bản rồi lưu.`);
+    } catch (e) {
+      showToast((e as Error).message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const save = async () => {
     if (!id || !episode) return;
     setBusyAction('save');
@@ -745,12 +919,12 @@ export const Studio: React.FC = () => {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">SN</span>
+          <span className="brand-mark">ST</span>
           <div>
             <div className="brand-name">
-              Sông Nước <span>Studio</span>
+              Stuflow<span>Tube</span>
             </div>
-            <div className="brand-sub">Ẩm Thực Miền Sông Nước · studio riêng</div>
+            <div className="brand-sub">Ẩm Thực Miền Sông Nước · kênh sông nước miền Tây</div>
           </div>
         </div>
 
@@ -768,9 +942,17 @@ export const Studio: React.FC = () => {
         </div>
       </header>
 
-      <div className="layout">
+      <div
+        className="layout"
+        style={{gridTemplateColumns: `${panelW.left}px 6px minmax(0, 1fr) 6px ${panelW.right}px`}}
+      >
         <aside className="sidebar">
-          <div className="side-title">Danh sách tập</div>
+          <div className="side-head">
+            <div className="side-title">Danh sách tập</div>
+            <button className="new-ep" disabled={busyAction === 'new'} onClick={createEpisode} title="Thêm tập mới">
+              ＋ Tập mới
+            </button>
+          </div>
           {list.length === 0 ? <div className="empty small">Chưa có tập nào.</div> : null}
           {list.map((item) => (
             <button
@@ -800,11 +982,29 @@ export const Studio: React.FC = () => {
           ))}
         </aside>
 
+        <div className="resizer" onPointerDown={(e) => startPanelResize('left', e)} title="Kéo để đổi kích thước" />
+
         <main className="center">
           {episode && status ? (
             <>
               <div className="preview-area">
-                <div className={`preview-wrap${episode.width < episode.height ? ' portrait' : ''}`} style={{aspectRatio: `${episode.width} / ${episode.height}`}}>
+                <div
+                  className={`preview-wrap${episode.width < episode.height ? ' portrait' : ''}`}
+                  style={{aspectRatio: `${episode.width} / ${episode.height}`}}
+                  onDragOver={(e) => {
+                    if (Array.from(e.dataTransfer.types).includes(MEDIA_MIME)) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    const raw = e.dataTransfer.getData(MEDIA_MIME);
+                    if (!raw) return;
+                    e.preventDefault();
+                    try {
+                      dropMedia(Math.min(selected, episode.scenes.length - 1), JSON.parse(raw) as MediaDrop);
+                    } catch {
+                      // bỏ qua
+                    }
+                  }}
+                >
                   <Player
                     key={id ?? 'player'}
                     ref={playerRef}
@@ -828,6 +1028,8 @@ export const Studio: React.FC = () => {
                 onSelect={setSelected}
                 onSeek={seekToTime}
                 onResizeScene={(index, seconds) => patchScene(index, {durationInSeconds: seconds})}
+                onReorderScene={reorderScene}
+                onDropMedia={dropMedia}
               />
 
               <section className="actions">
@@ -1013,6 +1215,8 @@ export const Studio: React.FC = () => {
             <div className="empty">Chọn một tập ở cột bên trái.</div>
           )}
         </main>
+
+        <div className="resizer" onPointerDown={(e) => startPanelResize('right', e)} title="Kéo để đổi kích thước" />
 
         <aside className="inspector">
           {episode ? (
