@@ -383,6 +383,181 @@ const scriptSummary = (episode) =>
     }
   });
 
+// ----- Soạn kịch bản bằng Groq API -----
+
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const SCENE_TYPES = new Set(['hook', 'title', 'story', 'dish', 'quote', 'outro']);
+
+const GROQ_SYSTEM = `Bạn là người viết kịch bản cho kênh YouTube "Ẩm Thực Miền Sông Nước" về ẩm thực miền Tây Nam Bộ, Việt Nam.
+Mỗi tập nói về MỘT món ăn, theo trình tự: thu hái nguyên liệu, sơ chế, nấu ăn, thưởng thức, lời kết.
+Giọng kể gần gũi, mộc mạc, giàu hình ảnh sông nước miền Tây. Câu ngắn, dễ đọc thành lời đọc.
+Chỉ trả về một đối tượng JSON hợp lệ, không thêm chữ nào khác.`;
+
+const buildGroqPrompt = (episode, topic) => {
+  const vertical = episode.width < episode.height;
+  const order = vertical
+    ? `1 hook (mở đầu), 3 story với kicker lần lượt "Thu hái", "Sơ chế", "Nấu ăn", 1 dish với kicker "Thưởng thức", 1 outro (kết)`
+    : `1 hook (mở đầu), 1 title (tiêu đề), 3 story với kicker lần lượt "Thu hái", "Sơ chế", "Nấu ăn", 1 dish với kicker "Thưởng thức", 1 quote (trích dẫn), 1 outro (kết)`;
+  return `Viết kịch bản cho một tập video ${vertical ? 'dọc 9:16 (Short)' : 'ngang 16:9'} về món ăn / chủ đề: ${topic}.
+
+Cấu trúc cảnh cần có, đúng thứ tự: ${order}.
+
+Quy tắc từng loại cảnh (chỉ dùng đúng các trường này):
+- hook: {type:"hook", episodeLabel, title, subtitle, durationInSeconds} — title là câu mở đầu gây tò mò, tối đa 14 từ.
+- title: {type:"title", episodeLabel, title, subtitle, durationInSeconds} — title là tên món, ngắn gọn.
+- story: {type:"story", kicker, captions, durationInSeconds} — captions là mảng 2 đến 4 câu, mỗi câu tối đa 14 từ.
+- dish: {type:"dish", kicker, title, captions, durationInSeconds} — kicker là "Thưởng thức", title là tên món, captions mảng 2 đến 4 câu tả hương vị và cách ăn.
+- quote: {type:"quote", text, author, durationInSeconds} — câu nói ngắn đúc kết giá trị món ăn.
+- outro: {type:"outro", title, message, buttonLabel, handle, durationInSeconds} — buttonLabel "Đăng ký kênh", handle "@amthucsongnuoc".
+Không thêm trường image, video, voiceover. Không thêm trường khác.
+Thời lượng gợi ý (giây): hook ${vertical ? '4-5' : '5-7'}, title 5-6, story ${vertical ? '5-8' : '8-14'}, dish ${vertical ? '7-9' : '8-14'}, quote 4-6, outro 5-8.
+
+Trả về JSON dạng:
+{"scenes":[...], "publish":{"title":"...", "description":"...", "tags":["..."]}}
+- publish.title: tiêu đề YouTube hấp dẫn, tối đa 90 ký tự, kết thúc bằng " | Ẩm Thực Miền Sông Nước".
+- publish.description: 2-3 câu giới thiệu món ăn và nguyên liệu, kèm 3-5 hashtag tiếng Việt không dấu ở cuối.
+- publish.tags: 5-8 thẻ từ khóa tiếng Việt CÓ ĐẦY ĐỦ DẤU (ví dụ "canh chua cá linh", "bông điên điển", "ẩm thực miền Tây"), viết đúng chính tả, liên quan món ăn và miền Tây.
+- episodeLabel: "Tập ${(episode.scenes.find((s) => s.episodeLabel)?.episodeLabel || 'Tập 01').replace(/^Tập\s*/i, '')}".`;
+};
+
+const normalizeGeneratedScenes = (rawScenes) => {
+  if (!Array.isArray(rawScenes)) throw new Error('AI không trả về danh sách cảnh.');
+  const scenes = [];
+  for (const raw of rawScenes) {
+    if (!raw || !SCENE_TYPES.has(raw.type)) continue;
+    const seconds = Math.min(30, Math.max(2, Number(raw.durationInSeconds) || 6));
+    const text = (v) => (typeof v === 'string' ? v.trim() : '');
+    const list = (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
+    let scene;
+    switch (raw.type) {
+      case 'hook':
+      case 'title':
+        scene = {type: raw.type, episodeLabel: text(raw.episodeLabel) || 'Tập 01', title: text(raw.title), subtitle: text(raw.subtitle)};
+        break;
+      case 'story':
+        scene = {type: 'story', kicker: text(raw.kicker), captions: list(raw.captions)};
+        break;
+      case 'dish':
+        scene = {type: 'dish', kicker: text(raw.kicker) || 'Thưởng thức', title: text(raw.title), captions: list(raw.captions)};
+        break;
+      case 'quote':
+        scene = {type: 'quote', text: text(raw.text), author: text(raw.author) || 'Ẩm Thực Miền Sông Nước'};
+        break;
+      case 'outro':
+        scene = {
+          type: 'outro',
+          title: text(raw.title),
+          message: text(raw.message),
+          buttonLabel: text(raw.buttonLabel) || 'Đăng ký kênh',
+          handle: text(raw.handle) || '@amthucsongnuoc',
+        };
+        break;
+    }
+    if (!scene) continue;
+    scene.durationInSeconds = Math.round(seconds * 2) / 2;
+    scenes.push(scene);
+  }
+  if (scenes.length === 0) throw new Error('AI không trả về cảnh hợp lệ.');
+  return scenes;
+};
+
+const generateScript = async (id, body) => {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) return {code: 400, error: 'Chưa có GROQ_API_KEY trong .env.'};
+  const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
+  if (!topic) return {code: 400, error: 'Nhập tên món hoặc chủ đề trước.'};
+
+  const status = await readStatus(id);
+  if (status.video === 'rendering') return {code: 409, error: 'Đang render, chưa soạn kịch bản được.'};
+  if (status.upload === 'done') return {code: 409, error: 'Tập này đã upload rồi.'};
+
+  const props = await readProps(id);
+  const episode = props.episode;
+  if (!episode || !Array.isArray(episode.scenes)) {
+    return {code: 400, error: 'props.json không có episode hợp lệ.'};
+  }
+
+  let res;
+  try {
+    res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+        temperature: 0.7,
+        max_tokens: 6000,
+        response_format: {type: 'json_object'},
+        messages: [
+          {role: 'system', content: GROQ_SYSTEM},
+          {role: 'user', content: buildGroqPrompt(episode, topic)},
+        ],
+      }),
+    });
+  } catch (e) {
+    return {code: 502, error: `Không gọi được Groq: ${e.message}`};
+  }
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = payload?.error?.message || `mã ${res.status}`;
+    return {code: 502, error: `Groq lỗi: ${msg}`};
+  }
+
+  let parsed;
+  try {
+    const content = payload?.choices?.[0]?.message?.content;
+    parsed = JSON.parse(content);
+  } catch {
+    return {code: 502, error: 'Groq trả về không phải JSON hợp lệ. Thử lại.'};
+  }
+
+  let scenes;
+  try {
+    scenes = normalizeGeneratedScenes(parsed.scenes ?? parsed.episode?.scenes);
+  } catch (e) {
+    return {code: 502, error: e.message};
+  }
+
+  const genPublish = parsed.publish ?? parsed.episode?.publish ?? {};
+  const prevPublish = episode.publish ?? {};
+  const nextEpisode = {
+    ...episode,
+    scenes,
+    publish: {
+      ...prevPublish,
+      title: typeof genPublish.title === 'string' && genPublish.title.trim() ? genPublish.title.trim() : prevPublish.title,
+      description:
+        typeof genPublish.description === 'string' && genPublish.description.trim()
+          ? genPublish.description.trim()
+          : prevPublish.description,
+      tags: Array.isArray(genPublish.tags)
+        ? genPublish.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 12)
+        : prevPublish.tags,
+      privacyStatus: 'private',
+      categoryId: prevPublish.categoryId ?? '22',
+    },
+  };
+
+  await fsp.writeFile(
+    path.join(episodeDir(id), 'props.json'),
+    JSON.stringify({episode: nextEpisode}, null, 2) + '\n',
+    'utf8',
+  );
+
+  const nextStatus = await readStatus(id);
+  nextStatus.script = 'pending';
+  nextStatus.video = 'pending';
+  nextStatus.tts = 'idle';
+  nextStatus.ttsLog = '';
+  nextStatus.upload = 'idle';
+  nextStatus.renderProgress = null;
+  nextStatus.renderStage = null;
+  nextStatus.error = null;
+  await writeStatus(id, nextStatus);
+
+  return {code: 200, data: {ok: true, episode: nextEpisode, status: nextStatus}};
+};
+
 // ----- Timeline (cùng cách tính thời lượng với Remotion) -----
 
 const TRANSITION_FRAMES = 15;
@@ -418,6 +593,89 @@ const buildTimeline = (episode) => {
     music: episode.music ?? null,
     voice: episode.ttsVoice ?? null,
     scenes,
+  };
+};
+
+// ----- Mẫu video (template) -----
+
+const TEMPLATES = {
+  'long-dish': {
+    name: 'Video dài · Món ăn sông nước',
+    description: '16:9 · 8 cảnh · mở đầu, tiêu đề, thu hái, sơ chế, nấu ăn, thưởng thức, trích dẫn, kết',
+    width: 1920,
+    height: 1080,
+    style: 'song-nuoc',
+    scenes: [
+      {type: 'hook', episodeLabel: '{label}', title: '{title}', subtitle: 'Món ăn miền sông nước hôm nay', durationInSeconds: 7},
+      {type: 'title', episodeLabel: '{label}', title: '{title}', subtitle: 'Thu hái · Sơ chế · Nấu ăn · Thưởng thức', durationInSeconds: 6},
+      {type: 'story', kicker: 'Thu hái', captions: ['Sáng sớm ra bờ sông hái rau, bắt cá.', 'Nguyên liệu tươi ngon có sẵn quanh vườn nhà.'], durationInSeconds: 10},
+      {type: 'story', kicker: 'Sơ chế', captions: ['Rửa sạch, làm sạch nguyên liệu.', 'Cắt nhỏ, ướp gia vị cho thấm đều.'], durationInSeconds: 9},
+      {type: 'story', kicker: 'Nấu ăn', captions: ['Bắc nồi lên bếp củi, lửa rơm hồng đượm.', 'Nêm nếm vừa vị mặn ngọt chua cay.'], durationInSeconds: 11},
+      {type: 'dish', kicker: 'Thưởng thức', title: '{title}', captions: ['Múc ra tô, thêm rau thơm nóng hổi.', 'Vị ngon đậm đà của sông nước miền Tây.'], durationInSeconds: 10},
+      {type: 'quote', text: 'Vị ngon miền Tây nằm ở sự tươi ngon của sông nước.', author: 'Ẩm Thực Miền Sông Nước', durationInSeconds: 5.5},
+      {type: 'outro', title: 'Còn nhiều món ngon đang chờ bạn', message: 'Đăng ký kênh để cùng mình đi hết các chợ nổi và bếp quê miền Tây.', buttonLabel: 'Đăng ký kênh', handle: '@amthucsongnuoc', durationInSeconds: 7},
+    ],
+  },
+  'short-full': {
+    name: 'Short · Món ăn đầy đủ',
+    description: '9:16 · 6 cảnh · mở đầu, thu hái, sơ chế, nấu ăn, thưởng thức, kết',
+    width: 1080,
+    height: 1920,
+    style: 'bep-que',
+    scenes: [
+      {type: 'hook', episodeLabel: '{label}', title: '{title}', subtitle: 'Món ngon miền sông nước', durationInSeconds: 5},
+      {type: 'story', kicker: 'Thu hái', captions: ['Sáng sớm ra bờ sông hái rau, bắt cá.'], durationInSeconds: 7},
+      {type: 'story', kicker: 'Sơ chế', captions: ['Rửa sạch, cắt nhỏ, ướp gia vị.'], durationInSeconds: 6},
+      {type: 'story', kicker: 'Nấu ăn', captions: ['Bắc nồi lên bếp, nêm nếm vừa vị.'], durationInSeconds: 8},
+      {type: 'dish', kicker: 'Thưởng thức', title: '{title}', captions: ['Nóng hổi, đậm đà vị sông nước.'], durationInSeconds: 8},
+      {type: 'outro', title: 'Bạn có muốn thử món này?', message: 'Bình luận cho mình biết. Đăng ký để xem tập tiếp theo.', buttonLabel: 'Đăng ký kênh', handle: '@amthucsongnuoc', durationInSeconds: 5},
+    ],
+  },
+  'short-quick': {
+    name: 'Short · Món ăn nhanh',
+    description: '9:16 · 4 cảnh · mở đầu, thưởng thức món ăn, trích dẫn, kết',
+    width: 1080,
+    height: 1920,
+    style: 'dong-lua',
+    scenes: [
+      {type: 'hook', episodeLabel: '{label}', title: '{title}', subtitle: 'Món ngon miền Tây', durationInSeconds: 5},
+      {type: 'dish', kicker: 'Thưởng thức', title: '{title}', captions: ['Nóng hổi, đậm đà vị sông nước.', 'Ăn một lần là nhớ mãi.'], durationInSeconds: 10},
+      {type: 'quote', text: 'Vị ngon miền Tây nằm ở sự tươi ngon của sông nước.', author: 'Ẩm Thực Miền Sông Nước', durationInSeconds: 4},
+      {type: 'outro', title: 'Theo dõi tập tiếp theo', message: 'Đăng ký kênh để xem thêm món ngon miền Tây.', buttonLabel: 'Đăng ký kênh', handle: '@amthucsongnuoc', durationInSeconds: 5},
+    ],
+  },
+};
+
+const fillText = (value, vars) => {
+  if (typeof value === 'string') {
+    return value.replace(/\{(title|label)\}/g, (_, k) => vars[k]);
+  }
+  if (Array.isArray(value)) return value.map((v) => fillText(v, vars));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = fillText(v, vars);
+    return out;
+  }
+  return value;
+};
+
+const buildEpisodeFromTemplate = (templateKey, title) => {
+  const tpl = TEMPLATES[templateKey] ?? TEMPLATES['long-dish'];
+  return {
+    channel: 'Ẩm Thực Miền Sông Nước',
+    brandTag: 'Ẩm thực miền Tây',
+    fps: 30,
+    width: tpl.width,
+    height: tpl.height,
+    style: tpl.style,
+    publish: {
+      title: `${title} | Ẩm Thực Miền Sông Nước`,
+      description: '',
+      tags: [],
+      privacyStatus: 'private',
+      categoryId: '22',
+    },
+    scenes: tpl.scenes.map((scene) => fillText(scene, {title, label: '{label}'})),
   };
 };
 
@@ -567,6 +825,21 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/templates') {
+      sendJson(res, 200, {
+        templates: Object.entries(TEMPLATES).map(([key, tpl]) => ({
+          key,
+          name: tpl.name,
+          description: tpl.description,
+          width: tpl.width,
+          height: tpl.height,
+          style: tpl.style,
+          sceneCount: tpl.scenes.length,
+        })),
+      });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/media') {
       sendJson(res, 200, {
         images: await listMediaFiles('images', /\.(png|jpe?g|webp)$/i),
@@ -588,57 +861,10 @@ const server = http.createServer(async (req, res) => {
       const id = `tap-${String(next).padStart(2, '0')}`;
       const label = `Tập ${String(next).padStart(2, '0')}`;
       const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Tập mới';
-      const episode = {
-        channel: 'Ẩm Thực Miền Sông Nước',
-        brandTag: 'Ẩm thực miền Tây',
-        fps: 30,
-        width: 1920,
-        height: 1080,
-        publish: {
-          title: `${title} | Ẩm Thực Miền Sông Nước`,
-          description: '',
-          tags: [],
-          privacyStatus: 'private',
-          categoryId: '22',
-        },
-        scenes: [
-          {
-            type: 'hook',
-            episodeLabel: label,
-            title,
-            subtitle: 'Một ngày ăn uống trên sông nước miền Tây',
-            durationInSeconds: 7,
-          },
-          {
-            type: 'title',
-            episodeLabel: label,
-            title,
-            subtitle: 'Ẩm thực miền sông nước',
-            durationInSeconds: 6,
-          },
-          {
-            type: 'story',
-            kicker: 'Bến sông sớm mai',
-            captions: ['Năm giờ sáng, sương còn phủ mặt sông.'],
-            durationInSeconds: 8,
-          },
-          {
-            type: 'dish',
-            kicker: 'Món 01',
-            title: 'Tên món ăn',
-            captions: ['Mô tả món ăn.'],
-            durationInSeconds: 10,
-          },
-          {
-            type: 'outro',
-            title: 'Còn nhiều món ngon đang chờ bạn',
-            message: 'Đăng ký kênh để cùng mình đi hết các chợ nổi và bếp quê miền Tây.',
-            buttonLabel: 'Đăng ký kênh',
-            handle: '@amthucsongnuoc',
-            durationInSeconds: 7,
-          },
-        ],
-      };
+      const episode = buildEpisodeFromTemplate(body.template, title);
+      for (const scene of episode.scenes) {
+        if (typeof scene.episodeLabel === 'string') scene.episodeLabel = label;
+      }
       const dir = episodeDir(id);
       await fsp.mkdir(dir, {recursive: true});
       await fsp.writeFile(path.join(dir, 'props.json'), JSON.stringify({episode}, null, 2) + '\n', 'utf8');
@@ -759,6 +985,14 @@ const server = http.createServer(async (req, res) => {
         status.renderStage = null;
         await writeStatus(id, status);
         sendJson(res, 200, {ok: true, status});
+        return;
+      }
+
+      if (req.method === 'POST' && action === 'script/generate') {
+        const body = await readBody(req);
+        const result = await generateScript(id, body);
+        if (result.error) sendJson(res, result.code, {error: result.error});
+        else sendJson(res, 200, result.data);
         return;
       }
 

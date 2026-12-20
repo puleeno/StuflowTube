@@ -4,6 +4,7 @@ import {TransitionSeries, linearTiming} from '@remotion/transitions';
 import {fade} from '@remotion/transitions/fade';
 import {slide} from '@remotion/transitions/slide';
 import type {Episode, SceneData} from './types';
+import {ThemeContext, paletteFor} from './theme';
 import {SceneShell} from './components/SceneShell';
 import {ProgressBar} from './components/ProgressBar';
 import {HookScene} from './scenes/HookScene';
@@ -66,9 +67,11 @@ const transitionFor = (scene: SceneData) =>
 
 export const EpisodeVideo: React.FC<{episode: Episode}> = ({episode}) => {
   const timing = linearTiming({durationInFrames: TRANSITION_FRAMES});
+  const palette = paletteFor(episode.style);
 
   return (
-    <AbsoluteFill style={{backgroundColor: '#14110D'}}>
+    <ThemeContext.Provider value={palette}>
+    <AbsoluteFill style={{backgroundColor: palette.ink}}>
       {episode.music ? (
         <Audio src={staticFile(episode.music)} loop volume={0.22} />
       ) : null}
@@ -104,5 +107,6 @@ export const EpisodeVideo: React.FC<{episode: Episode}> = ({episode}) => {
       </TransitionSeries>
       <ProgressBar />
     </AbsoluteFill>
+    </ThemeContext.Provider>
   );
 };

@@ -1,11 +1,12 @@
 import React from 'react';
 import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate} from 'remotion';
-import {colors} from '../theme';
+import {useTheme} from '../theme';
 
 /** Thanh tiến độ mảnh ở mép dưới video. */
 export const ProgressBar: React.FC = () => {
   const frame = useCurrentFrame();
   const {durationInFrames} = useVideoConfig();
+  const colors = useTheme();
 
   const width = interpolate(frame, [0, durationInFrames - 1], [0, 100], {
     extrapolateLeft: 'clamp',

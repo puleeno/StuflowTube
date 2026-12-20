@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Player, type PlayerRef} from '@remotion/player';
 import {EpisodeVideo, episodeDurationInFrames} from '../src/Video';
 import type {Episode, SceneData, SceneType} from '../src/types';
+import {STYLE_PRESETS} from '../src/styles';
 
 type Status = {
   script: string;
@@ -41,6 +42,16 @@ type Media = {
   videos: string[];
   audio: string[];
   music: string[];
+};
+
+type Template = {
+  key: string;
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  style: string;
+  sceneCount: number;
 };
 
 type AnyScene = SceneData & Record<string, any>;
@@ -141,6 +152,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
   const fps = episode.fps || 30;
   const contentRef = useRef<HTMLDivElement>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [pps, setPps] = useState(PPS);
 
   const blocks: Block[] = useMemo(() => {
     let cursor = 0;
@@ -163,7 +175,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
   // startFrame của cảnh cuối đã trừ phần chồng lấn của các cảnh trước.
   const totalFrames = last ? last.startFrame + last.frames : 0;
   const totalSec = totalFrames / fps;
-  const width = Math.max(1, totalSec * PPS);
+  const width = Math.max(1, totalSec * pps);
   const currentSec = Math.min(totalSec, frame / fps);
 
   const handleSeek = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -171,7 +183,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
     if (target.closest('.tl-block') || target.closest('.tl-resize')) return;
     const rect = contentRef.current?.getBoundingClientRect();
     if (!rect) return;
-    onSeek(Math.max(0, (e.clientX - rect.left) / PPS));
+    onSeek(Math.max(0, (e.clientX - rect.left) / pps));
   };
 
   const startResize = (e: React.PointerEvent, index: number, startDur: number) => {
@@ -179,7 +191,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
     e.preventDefault();
     const startX = e.clientX;
     const move = (ev: PointerEvent) => {
-      const delta = (ev.clientX - startX) / PPS;
+      const delta = (ev.clientX - startX) / pps;
       const next = Math.max(0.5, Math.round((startDur + delta) * 2) / 2);
       onResizeScene(index, next);
     };
@@ -204,8 +216,25 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
           </span>
         </div>
         <span className="muted small">
-          {episode.scenes.length} cảnh · {Math.round(totalSec * 10) / 10}s · kéo mép phải khối cảnh để đổi thời lượng
+          {episode.scenes.length} cảnh · {Math.round(totalSec * 10) / 10}s · kéo cảnh để đổi thứ tự, kéo mép phải để đổi thời lượng
         </span>
+        <div className="tl-zoom">
+          <button onClick={() => setPps((p) => Math.max(8, p - 4))} title="Thu nhỏ">
+            −
+          </button>
+          <input
+            type="range"
+            min={8}
+            max={60}
+            step={1}
+            value={pps}
+            onChange={(e) => setPps(Number(e.target.value))}
+            title="Độ phóng timeline"
+          />
+          <button onClick={() => setPps((p) => Math.min(60, p + 4))} title="Phóng to">
+            ＋
+          </button>
+        </div>
       </div>
 
       <div className="tl-body">
@@ -220,7 +249,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
           <div className="tl-content" ref={contentRef} style={{width}} onPointerDown={handleSeek}>
             <div className="tl-ruler">
               {ticks.map((sec) => (
-                <div key={sec} className="tl-tick" style={{left: sec * PPS}}>
+                <div key={sec} className="tl-tick" style={{left: sec * pps}}>
                   {sec % 5 === 0 ? <span>{fmtTime(sec)}</span> : null}
                 </div>
               ))}
@@ -235,8 +264,8 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
                     key={b.index}
                     className={`tl-block scene${active ? ' selected' : ''}${dragOver === b.index ? ' drop-target' : ''}`}
                     style={{
-                      left: b.startSec * PPS,
-                      width: Math.max(6, b.durSec * PPS),
+                      left: b.startSec * pps,
+                      width: Math.max(6, b.durSec * pps),
                       borderColor: SCENE_COLORS[s.type],
                     }}
                     draggable
@@ -309,7 +338,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
                   <div
                     key={b.index}
                     className="tl-block voice"
-                    style={{left: b.startSec * PPS, width: Math.max(6, b.durSec * PPS)}}
+                    style={{left: b.startSec * pps, width: Math.max(6, b.durSec * pps)}}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       onSelect(b.index);
@@ -318,7 +347,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
                     title={`Giọng đọc: ${b.scene.voiceover}`}
                   >
                     <div className="tl-bars">
-                      {waveformBars(`${b.scene.voiceover}-${b.index}`, Math.max(8, Math.floor((b.durSec * PPS) / 4))).map(
+                      {waveformBars(`${b.scene.voiceover}-${b.index}`, Math.max(8, Math.floor((b.durSec * pps) / 4))).map(
                         (v, i) => (
                           <span key={i} style={{height: `${Math.round(v * 100)}%`}} />
                         ),
@@ -339,7 +368,7 @@ const Timeline: React.FC<TimelineProps> = ({episode, frame, selected, onSelect, 
               )}
             </div>
 
-            <div className="tl-playhead" style={{left: currentSec * PPS}}>
+            <div className="tl-playhead" style={{left: currentSec * pps}}>
               <div className="tl-playhead-cap" />
             </div>
           </div>
@@ -509,59 +538,6 @@ const Inspector: React.FC<InspectorProps> = ({episode, sceneIndex, media, onPatc
             options={media.audio}
             onChange={(v) => patch({voiceover: v})}
           />
-
-          <div className="divider" />
-          <div className="section-title">Thư viện — kéo vào cảnh hoặc khung xem</div>
-          <div className="media-lib">
-            {media.images.map((value) => (
-              <div
-                key={`i-${value}`}
-                className={`media-chip img${scene.image === value ? ' active' : ''}`}
-                draggable
-                title={value}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'image', value} satisfies MediaDrop));
-                  e.dataTransfer.effectAllowed = 'copy';
-                }}
-                onClick={() => patch({image: value})}
-              >
-                <img src={`/media/${value}`} alt="" draggable={false} />
-              </div>
-            ))}
-            {media.videos.map((value) => (
-              <div
-                key={`v-${value}`}
-                className={`media-chip text${scene.video === value ? ' active' : ''}`}
-                draggable
-                title={value}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'video', value} satisfies MediaDrop));
-                  e.dataTransfer.effectAllowed = 'copy';
-                }}
-                onClick={() => patch({video: value})}
-              >
-                🎬 {value.split('/').pop()}
-              </div>
-            ))}
-            {media.audio.map((value) => (
-              <div
-                key={`a-${value}`}
-                className={`media-chip text${scene.voiceover === value ? ' active' : ''}`}
-                draggable
-                title={value}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'voiceover', value} satisfies MediaDrop));
-                  e.dataTransfer.effectAllowed = 'copy';
-                }}
-                onClick={() => patch({voiceover: value})}
-              >
-                ♪ {value.split('/').pop()}
-              </div>
-            ))}
-            {media.images.length + media.videos.length + media.audio.length === 0 ? (
-              <div className="hint">Chưa có file media trong public/.</div>
-            ) : null}
-          </div>
         </div>
       ) : null}
 
@@ -593,6 +569,36 @@ const Inspector: React.FC<InspectorProps> = ({episode, sceneIndex, media, onPatc
             options={media.music}
             onChange={(v) => onPatchEpisode({music: v})}
           />
+
+          <label className="field">
+            <span>Phong cách (màu video)</span>
+            <select
+              value={episode.style ?? 'song-nuoc'}
+              onChange={(e) => onPatchEpisode({style: e.target.value as Episode['style']})}
+            >
+              {STYLE_PRESETS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name} — {p.description}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="style-swatches">
+            {STYLE_PRESETS.map((p) => (
+              <button
+                key={p.key}
+                className={`style-chip${(episode.style ?? 'song-nuoc') === p.key ? ' active' : ''}`}
+                title={`${p.name} — ${p.description}`}
+                onClick={() => onPatchEpisode({style: p.key})}
+              >
+                <span style={{background: p.colors.ink}} />
+                <span style={{background: p.colors.gold}} />
+                <span style={{background: p.colors.goldSoft}} />
+                <span style={{background: p.colors.cream}} />
+                <em>{p.name}</em>
+              </button>
+            ))}
+          </div>
 
           <div className="divider" />
           <div className="section-title">Đăng YouTube</div>
@@ -666,16 +672,24 @@ export const Studio: React.FC = () => {
   const [voice, setVoice] = useState('Thục Đoan');
   const [toast, setToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [showNew, setShowNew] = useState(false);
+  const [newTitle, setNewTitle] = useState('Tập mới');
+  const [newTemplate, setNewTemplate] = useState('long-dish');
+  const [scriptTopic, setScriptTopic] = useState('');
+  const [scriptBusy, setScriptBusy] = useState(false);
+  const [sideTab, setSideTab] = useState<'episodes' | 'library'>('episodes');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'images' | 'videos' | 'audio'>('all');
   const [panelW, setPanelW] = useState<{left: number; right: number}>(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem('stuflow-panels') || 'null');
       if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.right)) {
-        return {left: Math.min(420, Math.max(150, saved.left)), right: Math.min(560, Math.max(240, saved.right))};
+        return {left: Math.min(460, Math.max(180, saved.left)), right: Math.min(560, Math.max(240, saved.right))};
       }
     } catch {
       // dùng mặc định
     }
-    return {left: 220, right: 340};
+    return {left: 250, right: 340};
   });
 
   const playerRef = useRef<PlayerRef>(null);
@@ -725,6 +739,14 @@ export const Studio: React.FC = () => {
     loadList().catch((e) => showToast((e as Error).message));
     api<Media>('/api/media')
       .then(setMedia)
+      .catch(() => undefined);
+    api<{templates: Template[]}>('/api/templates')
+      .then((data) => {
+        setTemplates(data.templates);
+        if (data.templates.length > 0 && !data.templates.some((t) => t.key === 'long-dish')) {
+          setNewTemplate(data.templates[0].key);
+        }
+      })
       .catch(() => undefined);
   }, []);
 
@@ -813,7 +835,7 @@ export const Studio: React.FC = () => {
       const delta = ev.clientX - startX;
       const next =
         side === 'left'
-          ? {...start, left: Math.min(420, Math.max(150, start.left + delta))}
+          ? {...start, left: Math.min(460, Math.max(180, start.left + delta))}
           : {...start, right: Math.min(560, Math.max(240, start.right - delta))};
       setPanelW(next);
     };
@@ -833,15 +855,46 @@ export const Studio: React.FC = () => {
     window.addEventListener('pointerup', up);
   };
 
+  const generateScript = async () => {
+    if (!id) return;
+    if (!scriptTopic.trim()) {
+      showToast('Nhập tên món hoặc chủ đề trước.');
+      return;
+    }
+    if (dirty && !window.confirm('Kịch bản mới sẽ thay toàn bộ cảnh hiện tại và bỏ thay đổi chưa lưu. Tiếp tục?')) return;
+    setScriptBusy(true);
+    try {
+      const data = await api<{episode: Episode; status: Status}>(`/api/episodes/${id}/script/generate`, {
+        method: 'POST',
+        body: JSON.stringify({topic: scriptTopic.trim()}),
+      });
+      dirtyRef.current = false;
+      setDirty(false);
+      setEpisode(data.episode);
+      episodeRef.current = data.episode;
+      setStatus(data.status);
+      setSelected(0);
+      setFrame(0);
+      playerRef.current?.seekTo(0);
+      showToast('Đã soạn kịch bản bằng AI. Xem lại, sửa nếu cần rồi duyệt kịch bản.');
+    } catch (e) {
+      showToast((e as Error).message);
+    } finally {
+      setScriptBusy(false);
+    }
+  };
+
   const createEpisode = async () => {
     if (dirty && !window.confirm('Có thay đổi chưa lưu. Vẫn tạo tập mới?')) return;
     setBusyAction('new');
     try {
       const data = await api<{id: string}>('/api/episodes', {
         method: 'POST',
-        body: JSON.stringify({title: 'Tập mới'}),
+        body: JSON.stringify({title: newTitle.trim() || 'Tập mới', template: newTemplate}),
       });
       dirtyRef.current = false;
+      setShowNew(false);
+      setNewTitle('Tập mới');
       await loadList();
       setId(data.id);
       showToast(`Đã tạo ${data.id}. Sửa kịch bản rồi lưu.`);
@@ -947,39 +1000,135 @@ export const Studio: React.FC = () => {
         style={{gridTemplateColumns: `${panelW.left}px 6px minmax(0, 1fr) 6px ${panelW.right}px`}}
       >
         <aside className="sidebar">
-          <div className="side-head">
-            <div className="side-title">Danh sách tập</div>
-            <button className="new-ep" disabled={busyAction === 'new'} onClick={createEpisode} title="Thêm tập mới">
-              ＋ Tập mới
+          <div className="side-tabs">
+            <button
+              className={`side-tab${sideTab === 'episodes' ? ' active' : ''}`}
+              onClick={() => setSideTab('episodes')}
+            >
+              Tập
+            </button>
+            <button
+              className={`side-tab${sideTab === 'library' ? ' active' : ''}`}
+              onClick={() => setSideTab('library')}
+            >
+              Thư viện
             </button>
           </div>
-          {list.length === 0 ? <div className="empty small">Chưa có tập nào.</div> : null}
-          {list.map((item) => (
-            <button
-              key={item.id}
-              className={`ep-item${item.id === id ? ' active' : ''}`}
-              onClick={() => {
-                if (item.id !== id) setId(item.id);
-              }}
-            >
-              <span className="ep-id">{item.id}</span>
-              <span className="ep-title">{item.title}</span>
-              <span className="ep-dots">
-                <i className={item.status.script === 'approved' ? 'dot ok' : 'dot'} title="Kịch bản" />
-                <i
-                  className={
-                    item.status.video === 'approved'
-                      ? 'dot ok'
-                      : item.status.video === 'ready' || item.status.video === 'rendering'
-                        ? 'dot warn'
-                        : 'dot'
-                  }
-                  title="Video"
-                />
-                <i className={item.status.upload === 'done' ? 'dot ok' : 'dot'} title="Upload" />
-              </span>
-            </button>
-          ))}
+
+          {sideTab === 'episodes' ? (
+            <>
+              <div className="side-head">
+                <div className="side-title">Danh sách tập</div>
+                <button className="new-ep" disabled={busyAction === 'new'} onClick={() => setShowNew(true)} title="Thêm tập mới">
+                  ＋ Tập mới
+                </button>
+              </div>
+              {list.length === 0 ? <div className="empty small">Chưa có tập nào.</div> : null}
+              {list.map((item) => (
+                <button
+                  key={item.id}
+                  className={`ep-item${item.id === id ? ' active' : ''}`}
+                  onClick={() => {
+                    if (item.id !== id) setId(item.id);
+                  }}
+                >
+                  <span className="ep-id">{item.id}</span>
+                  <span className="ep-title">{item.title}</span>
+                  <span className="ep-dots">
+                    <i className={item.status.script === 'approved' ? 'dot ok' : 'dot'} title="Kịch bản" />
+                    <i
+                      className={
+                        item.status.video === 'approved'
+                          ? 'dot ok'
+                          : item.status.video === 'ready' || item.status.video === 'rendering'
+                            ? 'dot warn'
+                            : 'dot'
+                      }
+                      title="Video"
+                    />
+                    <i className={item.status.upload === 'done' ? 'dot ok' : 'dot'} title="Upload" />
+                  </span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <div className="lib-filters">
+                {(
+                  [
+                    ['all', 'Tất cả'],
+                    ['images', 'Ảnh'],
+                    ['videos', 'Video'],
+                    ['audio', 'Âm thanh'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`lib-filter${mediaFilter === key ? ' active' : ''}`}
+                    onClick={() => setMediaFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="hint">Kéo file vào khung xem hoặc khối cảnh. Bấm để gán cho cảnh đang chọn.</div>
+              <div className="lib-grid">
+                {(mediaFilter === 'all' || mediaFilter === 'images') &&
+                  media.images.map((value) => (
+                    <div
+                      key={`i-${value}`}
+                      className="media-chip img"
+                      draggable
+                      title={value}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'image', value} satisfies MediaDrop));
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => dropMedia(Math.min(selected, (episode?.scenes.length ?? 1) - 1), {field: 'image', value})}
+                    >
+                      <img src={`/media/${value}`} alt="" draggable={false} />
+                      <span>{value.split('/').pop()}</span>
+                    </div>
+                  ))}
+                {(mediaFilter === 'all' || mediaFilter === 'videos') &&
+                  media.videos.map((value) => (
+                    <div
+                      key={`v-${value}`}
+                      className="media-chip img"
+                      draggable
+                      title={value}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'video', value} satisfies MediaDrop));
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => dropMedia(Math.min(selected, (episode?.scenes.length ?? 1) - 1), {field: 'video', value})}
+                    >
+                      <video src={`/media/${value}`} muted preload="metadata" />
+                      <span>🎬 {value.split('/').pop()}</span>
+                    </div>
+                  ))}
+                {(mediaFilter === 'all' || mediaFilter === 'audio') &&
+                  media.audio.map((value) => (
+                    <div
+                      key={`a-${value}`}
+                      className="media-chip text"
+                      draggable
+                      title={value}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(MEDIA_MIME, JSON.stringify({field: 'voiceover', value} satisfies MediaDrop));
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => dropMedia(Math.min(selected, (episode?.scenes.length ?? 1) - 1), {field: 'voiceover', value})}
+                    >
+                      ♪ {value.split('/').pop()}
+                    </div>
+                  ))}
+                {media.images.length + media.videos.length + media.audio.length === 0 ? (
+                  <div className="hint">Chưa có file media trong public/.</div>
+                ) : null}
+              </div>
+            </>
+          )}
         </aside>
 
         <div className="resizer" onPointerDown={(e) => startPanelResize('left', e)} title="Kéo để đổi kích thước" />
@@ -1042,6 +1191,28 @@ export const Studio: React.FC = () => {
                       <span className={`state s-${status.script}`}>{status.script === 'approved' ? 'Đã duyệt' : status.script === 'rejected' ? 'Bị trả lại' : 'Chờ duyệt'}</span>
                     </div>
                     {dirty ? <div className="hint">Lưu thay đổi trước khi duyệt.</div> : null}
+                    <div className="ai-row">
+                      <input
+                        type="text"
+                        placeholder="Tên món, ví dụ: Canh chua cá linh bông điển điển"
+                        value={scriptTopic}
+                        disabled={scriptBusy || isRendering}
+                        onChange={(e) => setScriptTopic(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !scriptBusy) generateScript();
+                        }}
+                      />
+                      <button
+                        className="ai-btn"
+                        disabled={scriptBusy || isRendering || isUploading || status.upload === 'done' || !scriptTopic.trim()}
+                        onClick={generateScript}
+                      >
+                        {scriptBusy ? 'Đang soạn...' : 'Soạn kịch bản bằng AI'}
+                      </button>
+                    </div>
+                    <div className="hint">
+                      AI (Groq) viết đủ các cảnh: mở đầu, thu hái, sơ chế, nấu ăn, thưởng thức, kết. Kịch bản mới thay thế toàn bộ cảnh hiện tại.
+                    </div>
                   </div>
                   <div className="action-btns">
                     {status.script !== 'approved' ? (
@@ -1230,6 +1401,50 @@ export const Studio: React.FC = () => {
           ) : null}
         </aside>
       </div>
+
+      {showNew ? (
+        <div className="modal-back" onClick={() => setShowNew(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong>Tập mới</strong>
+              <button onClick={() => setShowNew(false)} title="Đóng">
+                ✕
+              </button>
+            </div>
+            <label className="field">
+              <span>Tên món / tên tập</span>
+              <input
+                type="text"
+                value={newTitle}
+                autoFocus
+                onChange={(e) => setNewTitle(e.target.value)}
+              />
+            </label>
+            <div className="section-title">Chọn mẫu video</div>
+            <div className="tpl-list">
+              {templates.map((tpl) => (
+                <button
+                  key={tpl.key}
+                  className={`tpl-item${newTemplate === tpl.key ? ' active' : ''}`}
+                  onClick={() => setNewTemplate(tpl.key)}
+                >
+                  <strong>{tpl.name}</strong>
+                  <span>{tpl.description}</span>
+                  <em>
+                    Phong cách: {STYLE_PRESETS.find((p) => p.key === tpl.style)?.name ?? tpl.style}
+                  </em>
+                </button>
+              ))}
+            </div>
+            <div className="modal-foot">
+              <button onClick={() => setShowNew(false)}>Huỷ</button>
+              <button className="primary" disabled={busyAction === 'new'} onClick={createEpisode}>
+                {busyAction === 'new' ? 'Đang tạo...' : 'Tạo tập'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}
     </div>

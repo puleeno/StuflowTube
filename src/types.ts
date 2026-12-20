@@ -1,3 +1,5 @@
+import type {StyleKey} from './styles';
+
 export type SceneType = 'hook' | 'title' | 'story' | 'dish' | 'quote' | 'outro';
 
 type SceneBase = {
@@ -69,6 +71,8 @@ export type Episode = {
   height: number;
   /** Nhạc nền chạy suốt video, nằm trong public/audio. Không bắt buộc. */
   music?: string;
+  /** Phong cách màu của video. Mặc định 'song-nuoc'. */
+  style?: StyleKey;
   /** Thông tin đăng YouTube. Không bắt buộc. */
   publish?: {
     title?: string;

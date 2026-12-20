@@ -7,6 +7,7 @@ import {
   staticFile,
   useCurrentFrame,
 } from 'remotion';
+import {hexToRgb, useTheme} from '../theme';
 
 type Props = {
   image?: string;
@@ -29,6 +30,8 @@ export const Background: React.FC<Props> = ({
   panX = 0,
 }) => {
   const frame = useCurrentFrame();
+  const colors = useTheme();
+  const inkRgb = hexToRgb(colors.ink);
 
   const progress = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], {
     extrapolateLeft: 'clamp',
@@ -45,7 +48,7 @@ export const Background: React.FC<Props> = ({
   };
 
   return (
-    <AbsoluteFill style={{backgroundColor: '#14110D', overflow: 'hidden'}}>
+    <AbsoluteFill style={{backgroundColor: colors.ink, overflow: 'hidden'}}>
       {video ? (
         <OffthreadVideo src={staticFile(video)} muted style={mediaStyle} />
       ) : image ? (
@@ -55,7 +58,7 @@ export const Background: React.FC<Props> = ({
       {/* Lớp phủ tối, có sắc nâu ấm */}
       <AbsoluteFill
         style={{
-          background: `linear-gradient(180deg, rgba(20,17,13,${Math.min(1, dim + 0.15)}) 0%, rgba(20,17,13,${dim}) 45%, rgba(20,17,13,${Math.min(1, dim + 0.3)}) 100%)`,
+          background: `linear-gradient(180deg, rgba(${inkRgb},${Math.min(1, dim + 0.15)}) 0%, rgba(${inkRgb},${dim}) 45%, rgba(${inkRgb},${Math.min(1, dim + 0.3)}) 100%)`,
         }}
       />
 

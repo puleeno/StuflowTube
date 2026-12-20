@@ -4,7 +4,7 @@ import type {StorySceneData} from '../types';
 import {Background} from '../components/Background';
 import {BrandBug} from '../components/BrandBug';
 import {Captions} from '../components/Captions';
-import {colors, fonts} from '../theme';
+import {fonts, useTheme} from '../theme';
 import {useLayout} from '../layout';
 
 type Props = {
@@ -19,6 +19,7 @@ export const StoryScene: React.FC<Props> = ({scene, channel, brandTag, durationI
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {s, fs, isPortrait} = useLayout();
+  const colors = useTheme();
 
   const enter = spring({frame: frame - 8, fps, config: {damping: 200, stiffness: 110}});
 

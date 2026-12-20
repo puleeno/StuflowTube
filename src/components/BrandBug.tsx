@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame, interpolate} from 'remotion';
-import {colors, fonts} from '../theme';
+import {fonts, useTheme} from '../theme';
 import {useLayout} from '../layout';
 
 type Props = {
@@ -12,6 +12,7 @@ type Props = {
 export const BrandBug: React.FC<Props> = ({channel, tag}) => {
   const frame = useCurrentFrame();
   const {s, isPortrait} = useLayout();
+  const colors = useTheme();
   const opacity = interpolate(frame, [10, 30], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',

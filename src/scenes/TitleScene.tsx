@@ -2,7 +2,7 @@ import React from 'react';
 import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {TitleSceneData} from '../types';
 import {Background} from '../components/Background';
-import {colors, fonts} from '../theme';
+import {fonts, useTheme} from '../theme';
 import {useLayout} from '../layout';
 
 type Props = {
@@ -14,6 +14,7 @@ export const TitleScene: React.FC<Props> = ({scene, durationInFrames}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {s, fs, isPortrait} = useLayout();
+  const colors = useTheme();
 
   const enter = spring({frame: frame - 10, fps, config: {damping: 200, stiffness: 110}});
   const lineWidth = interpolate(frame, [15, 50], [0, 360 * s], {

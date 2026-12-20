@@ -1,6 +1,6 @@
 import React from 'react';
 import {interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
-import {colors, fonts} from '../theme';
+import {fonts, hexToRgb, useTheme} from '../theme';
 import {useLayout} from '../layout';
 
 type Props = {
@@ -20,6 +20,7 @@ export const Captions: React.FC<Props> = ({lines, durationInFrames, delay = 0, a
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {s, fs, isPortrait, width} = useLayout();
+  const colors = useTheme();
 
   if (lines.length === 0) {
     return null;
@@ -61,7 +62,7 @@ export const Captions: React.FC<Props> = ({lines, durationInFrames, delay = 0, a
           maxWidth: isPortrait ? width - margin * 2 : 1360 * s,
           padding: `${18 * fs}px ${30 * fs}px`,
           borderRadius: 18 * s,
-          background: 'rgba(20, 17, 13, 0.62)',
+          background: `rgba(${hexToRgb(colors.ink)}, 0.62)`,
           borderLeft: align === 'center' || isPortrait ? 'none' : `${6 * s}px solid ${colors.gold}`,
           textAlign: align === 'center' || isPortrait ? 'center' : 'left',
         }}

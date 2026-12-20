@@ -3,7 +3,7 @@ import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from
 import type {HookSceneData} from '../types';
 import {Background} from '../components/Background';
 import {BrandBug} from '../components/BrandBug';
-import {colors, fonts} from '../theme';
+import {fonts, useTheme} from '../theme';
 import {useLayout} from '../layout';
 
 type Props = {
@@ -17,6 +17,7 @@ export const HookScene: React.FC<Props> = ({scene, channel, brandTag, durationIn
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {s, fs, isPortrait} = useLayout();
+  const colors = useTheme();
   const words = scene.title.split(/\s+/).filter(Boolean);
 
   const labelOpacity = interpolate(frame, [15, 32], [0, 1], {

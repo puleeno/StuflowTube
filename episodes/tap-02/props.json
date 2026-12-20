@@ -3,8 +3,9 @@
     "channel": "Ẩm Thực Miền Sông Nước",
     "brandTag": "Ẩm thực miền Tây",
     "fps": 30,
-    "width": 1920,
-    "height": 1080,
+    "width": 1080,
+    "height": 1920,
+    "style": "bep-que",
     "publish": {
       "title": "Tập mới | Ẩm Thực Miền Sông Nước",
       "description": "",
@@ -17,40 +18,49 @@
         "type": "hook",
         "episodeLabel": "Tập 02",
         "title": "Tập mới",
-        "subtitle": "Một ngày ăn uống trên sông nước miền Tây",
+        "subtitle": "Món ngon miền sông nước",
+        "durationInSeconds": 5
+      },
+      {
+        "type": "story",
+        "kicker": "Thu hái",
+        "captions": [
+          "Sáng sớm ra bờ sông hái rau, bắt cá."
+        ],
         "durationInSeconds": 7
       },
       {
-        "type": "title",
-        "episodeLabel": "Tập 02",
-        "title": "Tập mới",
-        "subtitle": "Ẩm thực miền sông nước",
+        "type": "story",
+        "kicker": "Sơ chế",
+        "captions": [
+          "Rửa sạch, cắt nhỏ, ướp gia vị."
+        ],
         "durationInSeconds": 6
       },
       {
         "type": "story",
-        "kicker": "Bến sông sớm mai",
+        "kicker": "Nấu ăn",
         "captions": [
-          "Năm giờ sáng, sương còn phủ mặt sông."
+          "Bắc nồi lên bếp, nêm nếm vừa vị."
         ],
         "durationInSeconds": 8
       },
       {
         "type": "dish",
-        "kicker": "Món 01",
-        "title": "Tên món ăn",
+        "kicker": "Thưởng thức",
+        "title": "Tập mới",
         "captions": [
-          "Mô tả món ăn."
+          "Nóng hổi, đậm đà vị sông nước."
         ],
-        "durationInSeconds": 10
+        "durationInSeconds": 8
       },
       {
         "type": "outro",
-        "title": "Còn nhiều món ngon đang chờ bạn",
-        "message": "Đăng ký kênh để cùng mình đi hết các chợ nổi và bếp quê miền Tây.",
+        "title": "Bạn có muốn thử món này?",
+        "message": "Bình luận cho mình biết. Đăng ký để xem tập tiếp theo.",
         "buttonLabel": "Đăng ký kênh",
         "handle": "@amthucsongnuoc",
-        "durationInSeconds": 7
+        "durationInSeconds": 5
       }
     ]
   }
