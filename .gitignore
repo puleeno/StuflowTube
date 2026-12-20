@@ -2,5 +2,6 @@ node_modules/
 .venv-tts/
 .env
 out/
+studio-dist/
 episodes/*/output.mp4
 .DS_Store

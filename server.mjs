@@ -14,10 +14,13 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {uploadVideo, hasYoutubeCredentials} from './lib/youtube.mjs';
+import {makeRenderQueue} from './lib/render-queue.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const EPISODES_DIR = path.join(ROOT, 'episodes');
-const DASHBOARD_HTML = path.join(ROOT, 'dashboard', 'index.html');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const STUDIO_HTML = path.join(ROOT, 'studio', 'index.html');
+const STUDIO_DIST = path.join(ROOT, 'studio-dist');
 const PORT = Number(process.env.DASHBOARD_PORT || 3100);
 
 const RENDERABLE = new Set(['AmThucSongNuoc', 'AmThucShort']);
@@ -26,7 +29,11 @@ const defaultStatus = () => ({
   script: 'pending', // pending | approved | rejected
   video: 'pending', // pending | rendering | ready | approved | rejected
   upload: 'idle', // idle | uploading | done | error
+  tts: 'idle', // idle | running | done | error
   renderLog: '',
+  ttsLog: '',
+  renderProgress: null, // 0..100 khi đang render
+  renderStage: null, // queued | bundle ... | render
   videoId: null,
   videoUrl: null,
   error: null,
@@ -112,14 +119,66 @@ const readBody = (req) =>
     req.on('error', reject);
   });
 
-// ----- Render -----
+// ----- Render (hàng đợi dùng lại code template-render-server của Remotion) -----
+
+const renderJobs = new Map(); // episodeId -> job
+let statusChain = Promise.resolve();
+
+// Ghi trạng thái lần lượt để các cập nhật tiến độ không ghi đè nhau.
+const updateStatus = (id, mutate) => {
+  statusChain = statusChain
+    .then(async () => {
+      const status = await readStatus(id);
+      mutate(status);
+      await writeStatus(id, status);
+    })
+    .catch(() => undefined);
+  return statusChain;
+};
+
+const renderQueue = makeRenderQueue({
+  entryPoint: path.join(ROOT, 'src', 'index.ts'),
+  onJobUpdate: (job) => {
+    const id = job.episodeId;
+    if (job.status === 'queued') {
+      updateStatus(id, (s) => {
+        s.video = 'rendering';
+        s.renderStage = 'queued';
+        s.renderProgress = 0;
+      });
+    } else if (job.status === 'in-progress') {
+      updateStatus(id, (s) => {
+        s.video = 'rendering';
+        s.renderProgress = job.stage === 'render' ? Math.round((job.progress ?? 0) * 100) : 0;
+        s.renderStage = job.stage === 'render' ? 'render' : `bundle ${job.bundleProgress ?? 0}%`;
+      });
+    } else if (job.status === 'completed') {
+      renderJobs.delete(id);
+      updateStatus(id, (s) => {
+        s.video = 'ready';
+        s.renderProgress = 100;
+        s.renderStage = null;
+        s.renderLog = String(job.log ?? '').slice(-4000);
+        s.error = null;
+      });
+    } else if (job.status === 'failed' || job.status === 'cancelled') {
+      renderJobs.delete(id);
+      updateStatus(id, (s) => {
+        s.video = 'pending';
+        s.renderProgress = null;
+        s.renderStage = null;
+        s.error = job.cancelled ? 'Đã huỷ render.' : `Render lỗi: ${job.error}`;
+      });
+    }
+  },
+});
 
 const startRender = async (id) => {
   const status = await readStatus(id);
   if (status.script !== 'approved') {
     return {code: 409, error: 'Cần duyệt kịch bản trước khi render.'};
   }
-  if (status.video === 'rendering') {
+  if (status.video === 'rendering' || renderJobs.has(id)) {
     return {code: 409, error: 'Video đang được render.'};
   }
 
@@ -137,36 +196,97 @@ const startRender = async (id) => {
 
   const outFile = path.join(episodeDir(id), 'output.mp4');
   status.video = 'rendering';
+  status.renderStage = 'queued';
+  status.renderProgress = 0;
   status.error = null;
   status.renderLog = '';
   await writeStatus(id, status);
 
+  const job = renderQueue.createJob({
+    jobId: `${id}-${Date.now()}`,
+    episodeId: id,
+    compositionId,
+    inputProps: {episode},
+    outputLocation: outFile,
+  });
+  renderJobs.set(id, job);
+
+  return {code: 200, data: {ok: true, status}};
+};
+
+const cancelRender = async (id) => {
+  const status = await readStatus(id);
+  const job = renderJobs.get(id);
+  if (status.video !== 'rendering' || !job) {
+    return {code: 409, error: 'Không có video nào đang render.'};
+  }
+  job.cancelled = true;
+  job.cancel?.();
+  return {code: 200, data: {ok: true}};
+};
+
+// ----- Tạo giọng đọc (VieNeu) -----
+
+const TTS_VOICES = ['Thục Đoan', 'Mỹ Duyên', 'Kim Thanh', 'Thái Sơn', 'Minh Triết', 'Đức Trí', 'Thùy Dung', 'Adam'];
+const ttsJobs = new Set();
+
+const startTts = async (id, body) => {
+  const status = await readStatus(id);
+  if (ttsJobs.has(id) || status.tts === 'running') {
+    return {code: 409, error: 'Đang tạo giọng đọc cho tập này.'};
+  }
+  if (status.video === 'rendering') {
+    return {code: 409, error: 'Đang render, chưa tạo giọng đọc được.'};
+  }
+  if (status.upload === 'done') {
+    return {code: 409, error: 'Tập này đã upload rồi.'};
+  }
+
+  const voice = TTS_VOICES.includes(body.voice) ? body.voice : 'Thục Đoan';
+  const speed = Math.min(1.4, Math.max(0.6, Number(body.speed) || 0.95));
+  status.tts = 'running';
+  status.ttsLog = `Đang đọc bằng giọng ${voice}, tốc độ ${speed}...\n`;
+  status.error = null;
+  await writeStatus(id, status);
+  ttsJobs.add(id);
+
+  const python = path.join(ROOT, '.venv-tts', 'bin', 'python');
   const child = spawn(
-    'npx',
+    python,
     [
-      'remotion',
-      'render',
-      compositionId,
-      outFile,
-      `--props=episodes/${id}/props.json`,
-      '--log=error',
+      path.join(ROOT, 'scripts', 'tts-vieneu.py'),
+      id,
+      '--voice',
+      voice,
+      '--speed',
+      String(speed),
+      '--force',
     ],
     {cwd: ROOT},
   );
 
-  let log = '';
-  child.stdout.on('data', (d) => (log += d.toString()));
-  child.stderr.on('data', (d) => (log += d.toString()));
+  let log = status.ttsLog;
+  const append = (d) => {
+    log = (log + d.toString()).slice(-4000);
+  };
+  child.stdout.on('data', append);
+  child.stderr.on('data', append);
 
   child.on('close', async (code) => {
+    ttsJobs.delete(id);
     const current = await readStatus(id);
-    current.renderLog = log.slice(-4000);
+    current.ttsLog = log.slice(-4000);
+    current.tts = code === 0 ? 'done' : 'error';
     if (code === 0) {
-      current.video = 'ready';
       current.error = null;
-    } else {
+      // props.json đã đổi (giọng đọc, thời lượng) nên phải duyệt và render lại.
+      current.script = 'pending';
       current.video = 'pending';
-      current.error = `Render lỗi (mã ${code}). Xem renderLog.`;
+      current.upload = 'idle';
+      current.renderProgress = null;
+      current.renderStage = null;
+    } else {
+      current.error = `Tạo giọng đọc lỗi (mã ${code}). Xem ttsLog.`;
     }
     await writeStatus(id, current);
   });
@@ -313,27 +433,71 @@ const MIME = {
   '.wav': 'audio/wav',
 };
 
-const serveMedia = async (res, relPath) => {
-  const publicDir = path.join(ROOT, 'public');
-  const file = path.resolve(publicDir, relPath);
-  if (!file.startsWith(publicDir + path.sep)) {
+const serveMedia = async (req, res, relPath) => {
+  const file = path.resolve(PUBLIC_DIR, relPath);
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403);
     res.end();
     return;
   }
-  let data;
+  let stat;
   try {
-    data = await fsp.readFile(file);
+    stat = await fsp.stat(file);
   } catch {
     res.writeHead(404);
     res.end('Không có file');
     return;
   }
+  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const range = req.headers.range;
+  if (range) {
+    const match = /bytes=(\d*)-(\d*)/.exec(range);
+    const start = match && match[1] ? parseInt(match[1], 10) : 0;
+    const end = match && match[2] ? Math.min(parseInt(match[2], 10), stat.size - 1) : stat.size - 1;
+    if (start > end || start >= stat.size) {
+      res.writeHead(416, {'Content-Range': `bytes */${stat.size}`});
+      res.end();
+      return;
+    }
+    res.writeHead(206, {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1,
+    });
+    fs.createReadStream(file, {start, end}).pipe(res);
+    return;
+  }
   res.writeHead(200, {
-    'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'Content-Type': type,
     'Cache-Control': 'no-store',
+    'Content-Length': stat.size,
+    'Accept-Ranges': 'bytes',
   });
-  res.end(data);
+  fs.createReadStream(file).pipe(res);
+};
+
+// ----- Danh sách media trong public/ -----
+
+const listMediaFiles = async (relDir, pattern) => {
+  const out = [];
+  const walk = async (rel) => {
+    let entries = [];
+    try {
+      entries = await fsp.readdir(path.join(PUBLIC_DIR, rel), {withFileTypes: true});
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const child = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(child);
+      else if (pattern.test(entry.name)) out.push(child);
+    }
+  };
+  await walk(relDir);
+  return out.sort();
 };
 
 const serveVideo = async (req, res, id) => {
@@ -381,9 +545,35 @@ const server = http.createServer(async (req, res) => {
     const pathname = url.pathname;
 
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      const html = await fsp.readFile(DASHBOARD_HTML, 'utf8');
+      const html = await fsp.readFile(STUDIO_HTML, 'utf8');
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
       res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && (pathname === '/studio.js' || pathname === '/studio.css')) {
+      const name = pathname === '/studio.js' ? 'main.js' : 'main.css';
+      try {
+        const data = await fsp.readFile(path.join(STUDIO_DIST, name));
+        res.writeHead(200, {
+          'Content-Type': name.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(data);
+      } catch {
+        res.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'});
+        res.end('Chưa build studio. Chạy: npm run studio:build');
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/media') {
+      sendJson(res, 200, {
+        images: await listMediaFiles('images', /\.(png|jpe?g|webp)$/i),
+        videos: await listMediaFiles('videos', /\.(mp4|mov|webm)$/i),
+        audio: await listMediaFiles('audio', /\.(mp3|wav|m4a)$/i),
+        music: await listMediaFiles('audio', /\.(mp3|m4a)$/i),
+      });
       return;
     }
 
@@ -407,7 +597,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname.startsWith('/media/')) {
-      await serveMedia(res, decodeURIComponent(pathname.slice('/media/'.length)));
+      await serveMedia(req, res, decodeURIComponent(pathname.slice('/media/'.length)));
       return;
     }
 
@@ -417,7 +607,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const apiMatch = /^\/api\/episodes\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(pathname);
+    const apiMatch = /^\/api\/episodes\/([a-z0-9-]+)(?:\/([a-z/]+))?$/.exec(pathname);
     if (apiMatch) {
       const id = apiMatch[1];
       const action = apiMatch[2];
@@ -441,6 +631,7 @@ const server = http.createServer(async (req, res) => {
           title: episodeTitle(ep),
           channel: ep.channel,
           vertical: ep.width < ep.height,
+          episode: ep,
           publish: ep.publish ?? null,
           script: scriptSummary(ep),
           timeline: buildTimeline(ep),
@@ -448,6 +639,56 @@ const server = http.createServer(async (req, res) => {
           status,
           youtubeReady: hasYoutubeCredentials(),
         });
+        return;
+      }
+
+      if (req.method === 'PUT' && !action) {
+        const body = await readBody(req);
+        const ep = body.episode;
+        const SCENE_TYPES = new Set(['hook', 'title', 'story', 'dish', 'quote', 'outro']);
+        if (!ep || !Array.isArray(ep.scenes) || ep.scenes.length === 0) {
+          sendJson(res, 400, {error: 'Dữ liệu tập không hợp lệ.'});
+          return;
+        }
+        for (const [index, scene] of ep.scenes.entries()) {
+          if (!scene || !SCENE_TYPES.has(scene.type)) {
+            sendJson(res, 400, {error: `Cảnh ${index + 1} sai loại.`});
+            return;
+          }
+          const seconds = Number(scene.durationInSeconds);
+          if (!Number.isFinite(seconds) || seconds <= 0) {
+            sendJson(res, 400, {error: `Cảnh ${index + 1} cần thời lượng lớn hơn 0.`});
+            return;
+          }
+          scene.durationInSeconds = seconds;
+        }
+        ep.fps = Number(ep.fps) || 30;
+        ep.width = Number(ep.width) || 1920;
+        ep.height = Number(ep.height) || 1080;
+
+        const status = await readStatus(id);
+        if (status.video === 'rendering') {
+          sendJson(res, 409, {error: 'Đang render, chưa sửa được.'});
+          return;
+        }
+        if (status.upload === 'done') {
+          sendJson(res, 409, {error: 'Tập này đã upload, không sửa được nữa.'});
+          return;
+        }
+        await fsp.writeFile(
+          path.join(episodeDir(id), 'props.json'),
+          JSON.stringify({episode: ep}, null, 2) + '\n',
+          'utf8',
+        );
+        // Kịch bản đổi thì video cũ không còn hiệu lực.
+        status.script = 'pending';
+        status.video = 'pending';
+        status.upload = 'idle';
+        status.error = null;
+        status.renderProgress = null;
+        status.renderStage = null;
+        await writeStatus(id, status);
+        sendJson(res, 200, {ok: true, status});
         return;
       }
 
@@ -476,6 +717,21 @@ const server = http.createServer(async (req, res) => {
 
       if (req.method === 'POST' && action === 'render') {
         const result = await startRender(id);
+        if (result.error) sendJson(res, result.code, {error: result.error});
+        else sendJson(res, 200, result.data);
+        return;
+      }
+
+      if (req.method === 'POST' && action === 'render/cancel') {
+        const result = await cancelRender(id);
+        if (result.error) sendJson(res, result.code, {error: result.error});
+        else sendJson(res, 200, result.data);
+        return;
+      }
+
+      if (req.method === 'POST' && action === 'tts') {
+        const body = await readBody(req);
+        const result = await startTts(id, body);
         if (result.error) sendJson(res, result.code, {error: result.error});
         else sendJson(res, 200, result.data);
         return;
@@ -520,7 +776,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Dashboard duyệt video: http://127.0.0.1:${PORT}`);
+  console.log(`Sông Nước Studio: http://127.0.0.1:${PORT}`);
   console.log(
     hasYoutubeCredentials()
       ? 'YouTube: đã có thông tin đăng nhập trong .env'

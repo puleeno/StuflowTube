@@ -2,9 +2,13 @@
   "script": "approved",
   "video": "ready",
   "upload": "idle",
+  "tts": "running",
   "renderLog": "Your macOS version is older than macOS 15 (Sequoia). Some features such as rendering may not work.\n",
+  "ttsLog": "Đang đọc bằng giọng Mỹ Duyên, tốc độ 0.95...\n",
+  "renderProgress": null,
+  "renderStage": null,
   "videoId": null,
   "videoUrl": null,
   "error": null,
-  "updatedAt": "2026-12-20T00:21:40.155Z"
+  "updatedAt": "2026-12-20T00:52:18.764Z"
 }

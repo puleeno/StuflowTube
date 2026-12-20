@@ -11,5 +11,5 @@
     "lib": ["DOM", "ES2020"],
     "types": ["node"]
   },
-  "include": ["src", "remotion.config.ts"]
+  "include": ["src", "studio", "remotion.config.ts"]
 }
