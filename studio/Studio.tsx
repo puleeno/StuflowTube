@@ -680,6 +680,15 @@ export const Studio: React.FC = () => {
   const [scriptBusy, setScriptBusy] = useState(false);
   const [sideTab, setSideTab] = useState<'episodes' | 'library'>('episodes');
   const [mediaFilter, setMediaFilter] = useState<'all' | 'images' | 'videos' | 'audio'>('all');
+  const [bottomH, setBottomH] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('stuflow-bottom'));
+      if (Number.isFinite(saved) && saved > 0) return Math.min(520, Math.max(180, saved));
+    } catch {
+      // dùng mặc định
+    }
+    return 300;
+  });
   const [panelW, setPanelW] = useState<{left: number; right: number}>(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem('stuflow-panels') || 'null');
@@ -845,6 +854,31 @@ export const Studio: React.FC = () => {
       setPanelW((cur) => {
         try {
           window.localStorage.setItem('stuflow-panels', JSON.stringify(cur));
+        } catch {
+          // bỏ qua
+        }
+        return cur;
+      });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const startBottomResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = bottomH;
+    const move = (ev: PointerEvent) => {
+      const delta = startY - ev.clientY;
+      const next = Math.min(520, Math.max(180, startH + delta));
+      setBottomH(next);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setBottomH((cur) => {
+        try {
+          window.localStorage.setItem('stuflow-bottom', String(cur));
         } catch {
           // bỏ qua
         }
@@ -1135,253 +1169,39 @@ export const Studio: React.FC = () => {
 
         <main className="center">
           {episode && status ? (
-            <>
-              <div className="preview-area">
-                <div
-                  className={`preview-wrap${episode.width < episode.height ? ' portrait' : ''}`}
-                  style={{aspectRatio: `${episode.width} / ${episode.height}`}}
-                  onDragOver={(e) => {
-                    if (Array.from(e.dataTransfer.types).includes(MEDIA_MIME)) e.preventDefault();
-                  }}
-                  onDrop={(e) => {
-                    const raw = e.dataTransfer.getData(MEDIA_MIME);
-                    if (!raw) return;
-                    e.preventDefault();
-                    try {
-                      dropMedia(Math.min(selected, episode.scenes.length - 1), JSON.parse(raw) as MediaDrop);
-                    } catch {
-                      // bỏ qua
-                    }
-                  }}
-                >
-                  <Player
-                    key={id ?? 'player'}
-                    ref={playerRef}
-                    component={EpisodeVideo}
-                    inputProps={{episode}}
-                    durationInFrames={duration}
-                    fps={episode.fps || 30}
-                    compositionWidth={episode.width}
-                    compositionHeight={episode.height}
-                    controls
-                    loop
-                    style={{width: '100%', height: '100%'}}
-                  />
-                </div>
+            <div className="preview-area">
+              <div
+                className={`preview-wrap${episode.width < episode.height ? ' portrait' : ''}`}
+                style={{aspectRatio: `${episode.width} / ${episode.height}`}}
+                onDragOver={(e) => {
+                  if (Array.from(e.dataTransfer.types).includes(MEDIA_MIME)) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const raw = e.dataTransfer.getData(MEDIA_MIME);
+                  if (!raw) return;
+                  e.preventDefault();
+                  try {
+                    dropMedia(Math.min(selected, episode.scenes.length - 1), JSON.parse(raw) as MediaDrop);
+                  } catch {
+                    // bỏ qua
+                  }
+                }}
+              >
+                <Player
+                  key={id ?? 'player'}
+                  ref={playerRef}
+                  component={EpisodeVideo}
+                  inputProps={{episode}}
+                  durationInFrames={duration}
+                  fps={episode.fps || 30}
+                  compositionWidth={episode.width}
+                  compositionHeight={episode.height}
+                  controls
+                  loop
+                  style={{width: '100%', height: '100%'}}
+                />
               </div>
-
-              <Timeline
-                episode={episode}
-                frame={frame}
-                selected={selected}
-                onSelect={setSelected}
-                onSeek={seekToTime}
-                onResizeScene={(index, seconds) => patchScene(index, {durationInSeconds: seconds})}
-                onReorderScene={reorderScene}
-                onDropMedia={dropMedia}
-              />
-
-              <section className="actions">
-                {/* Bước 1: kịch bản */}
-                <div className="action-row">
-                  <div className="action-info">
-                    <div className="step-line">
-                      <span className={`step-num ${status.script === 'approved' ? 'done' : 'active'}`}>1</span>
-                      <strong>Kịch bản</strong>
-                      <span className={`state s-${status.script}`}>{status.script === 'approved' ? 'Đã duyệt' : status.script === 'rejected' ? 'Bị trả lại' : 'Chờ duyệt'}</span>
-                    </div>
-                    {dirty ? <div className="hint">Lưu thay đổi trước khi duyệt.</div> : null}
-                    <div className="ai-row">
-                      <input
-                        type="text"
-                        placeholder="Tên món, ví dụ: Canh chua cá linh bông điển điển"
-                        value={scriptTopic}
-                        disabled={scriptBusy || isRendering}
-                        onChange={(e) => setScriptTopic(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !scriptBusy) generateScript();
-                        }}
-                      />
-                      <button
-                        className="ai-btn"
-                        disabled={scriptBusy || isRendering || isUploading || status.upload === 'done' || !scriptTopic.trim()}
-                        onClick={generateScript}
-                      >
-                        {scriptBusy ? 'Đang soạn...' : 'Soạn kịch bản bằng AI'}
-                      </button>
-                    </div>
-                    <div className="hint">
-                      AI (Groq) viết đủ các cảnh: mở đầu, thu hái, sơ chế, nấu ăn, thưởng thức, kết. Kịch bản mới thay thế toàn bộ cảnh hiện tại.
-                    </div>
-                  </div>
-                  <div className="action-btns">
-                    {status.script !== 'approved' ? (
-                      <button
-                        className="primary"
-                        disabled={locked || busyAction === 'script'}
-                        onClick={() => post('script', {decision: 'approve'}, 'Đã duyệt kịch bản. Có thể tạo giọng và render.')}
-                      >
-                        Duyệt kịch bản
-                      </button>
-                    ) : (
-                      <button
-                        className="danger"
-                        disabled={locked || busyAction === 'script'}
-                        onClick={() => post('script', {decision: 'reject'}, 'Đã trả lại kịch bản.')}
-                      >
-                        Trả lại kịch bản
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Bước 2: giọng đọc */}
-                <div className="action-row">
-                  <div className="action-info">
-                    <div className="step-line">
-                      <span className={`step-num ${status.tts === 'done' ? 'done' : status.tts === 'running' ? 'active' : ''}`}>2</span>
-                      <strong>Giọng đọc miền Tây</strong>
-                      <span className={`state s-${status.tts}`}>
-                        {status.tts === 'running' ? 'Đang đọc...' : status.tts === 'error' ? 'Lỗi' : status.tts === 'done' ? 'Đã tạo' : 'Chưa tạo'}
-                      </span>
-                    </div>
-                    <div className="hint">
-                      Tạo lại giọng cho tất cả cảnh. Script tự nới thời lượng cảnh cho vừa giọng.
-                    </div>
-                    {status.tts === 'running' || status.tts === 'error' ? (
-                      <div className="log">{status.ttsLog || 'Đang chạy...'}</div>
-                    ) : null}
-                  </div>
-                  <div className="action-btns">
-                    <select value={voice} onChange={(e) => setVoice(e.target.value)} disabled={isTtsRunning}>
-                      {VOICES.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      disabled={locked || !status.script || status.script !== 'approved' || isTtsRunning || status.upload === 'done'}
-                      onClick={() => post('tts', {voice, speed: 0.95}, 'Đã bắt đầu tạo giọng đọc. Chờ vài phút.')}
-                    >
-                      {isTtsRunning ? 'Đang tạo giọng...' : 'Tạo giọng đọc'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Bước 3: render */}
-                <div className="action-row">
-                  <div className="action-info">
-                    <div className="step-line">
-                      <span className={`step-num ${status.video === 'approved' || status.video === 'ready' ? 'done' : status.video === 'rendering' ? 'active' : ''}`}>3</span>
-                      <strong>Render video</strong>
-                      <span className={`state s-${status.video}`}>
-                        {status.video === 'rendering'
-                          ? status.renderStage === 'render'
-                            ? `Đang render ${status.renderProgress ?? 0}%`
-                            : status.renderStage ?? 'Đang chuẩn bị...'
-                          : status.video === 'ready'
-                            ? 'Chờ duyệt video'
-                            : status.video === 'approved'
-                              ? 'Đã duyệt'
-                              : status.video === 'rejected'
-                                ? 'Bị trả lại'
-                                : 'Chưa render'}
-                      </span>
-                    </div>
-                    {isRendering ? (
-                      <div className="progress">
-                        <div className="progress-bar" style={{width: `${status.renderProgress ?? 0}%`}} />
-                      </div>
-                    ) : null}
-                    {status.error ? <div className="error">{status.error}</div> : null}
-                    {hasVideo && status.video !== 'rendering' ? (
-                      <div className="hint">
-                        <a href={`/episodes/${id}/video.mp4`} target="_blank" rel="noreferrer">
-                          Mở file output.mp4
-                        </a>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="action-btns">
-                    {isRendering ? (
-                      <button className="danger" disabled={busyAction === 'render/cancel'} onClick={() => post('render/cancel', {}, 'Đã yêu cầu huỷ render.')}>
-                        Huỷ render
-                      </button>
-                    ) : (
-                      <button
-                        className="primary"
-                        disabled={locked || status.script !== 'approved' || status.tts === 'running' || status.upload === 'done'}
-                        onClick={() => post('render', {}, 'Đã bắt đầu render.')}
-                      >
-                        Render video
-                      </button>
-                    )}
-                    {status.video === 'ready' || status.video === 'rejected' ? (
-                      <button
-                        className="ok"
-                        disabled={locked || busyAction === 'video'}
-                        onClick={() => post('video', {decision: 'approve'}, 'Đã duyệt video.')}
-                      >
-                        Duyệt video
-                      </button>
-                    ) : null}
-                    {status.video === 'ready' ? (
-                      <button
-                        className="danger"
-                        disabled={locked || busyAction === 'video'}
-                        onClick={() => post('video', {decision: 'reject'}, 'Đã trả lại video.')}
-                      >
-                        Trả lại video
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Bước 4: upload */}
-                <div className="action-row">
-                  <div className="action-info">
-                    <div className="step-line">
-                      <span className={`step-num ${status.upload === 'done' ? 'done' : status.upload === 'uploading' ? 'active' : ''}`}>4</span>
-                      <strong>Upload YouTube</strong>
-                      <span className={`state s-${status.upload}`}>
-                        {status.upload === 'uploading'
-                          ? 'Đang upload...'
-                          : status.upload === 'done'
-                            ? 'Đã đăng'
-                            : status.upload === 'error'
-                              ? 'Lỗi'
-                              : 'Chờ duyệt video'}
-                      </span>
-                    </div>
-                    {status.video === 'approved' ? (
-                      <div className="hint">
-                        Chế độ đăng: <b>{episode.publish?.privacyStatus ?? 'private'}</b> (đổi ở tab “Tập video”).
-                      </div>
-                    ) : (
-                      <div className="hint">Cần duyệt video và kết nối YouTube trước.</div>
-                    )}
-                    {status.upload === 'done' && status.videoUrl ? (
-                      <div className="hint">
-                        <a href={status.videoUrl} target="_blank" rel="noreferrer">
-                          {status.videoUrl}
-                        </a>
-                      </div>
-                    ) : null}
-                    {status.upload === 'error' && status.error ? <div className="error">{status.error}</div> : null}
-                  </div>
-                  <div className="action-btns">
-                    <button
-                      className="primary"
-                      disabled={status.video !== 'approved' || status.upload === 'uploading' || status.upload === 'done' || !youtubeReady || dirty}
-                      onClick={() => post('upload', {}, 'Đã bắt đầu upload YouTube.')}
-                    >
-                      {isUploading ? 'Đang upload...' : 'Upload YouTube'}
-                    </button>
-                  </div>
-                </div>
-              </section>
-            </>
+            </div>
           ) : (
             <div className="empty">Chọn một tập ở cột bên trái.</div>
           )}
@@ -1401,6 +1221,225 @@ export const Studio: React.FC = () => {
           ) : null}
         </aside>
       </div>
+
+      {episode && status ? (
+        <>
+          <div className="h-resizer" onPointerDown={(e) => startBottomResize(e)} title="Kéo để đổi kích thước timeline" />
+          <div className="bottom-area" style={{height: bottomH}}>
+            <Timeline
+              episode={episode}
+              frame={frame}
+              selected={selected}
+              onSelect={setSelected}
+              onSeek={seekToTime}
+              onResizeScene={(index, seconds) => patchScene(index, {durationInSeconds: seconds})}
+              onReorderScene={reorderScene}
+              onDropMedia={dropMedia}
+            />
+
+            <section className="actions">
+              {/* Bước 1: kịch bản */}
+              <div className="action-row">
+                <div className="action-info">
+                  <div className="step-line">
+                    <span className={`step-num ${status.script === 'approved' ? 'done' : 'active'}`}>1</span>
+                    <strong>Kịch bản</strong>
+                    <span className={`state s-${status.script}`}>{status.script === 'approved' ? 'Đã duyệt' : status.script === 'rejected' ? 'Bị trả lại' : 'Chờ duyệt'}</span>
+                  </div>
+                  {dirty ? <div className="hint">Lưu thay đổi trước khi duyệt.</div> : null}
+                  <div className="ai-row">
+                    <input
+                      type="text"
+                      placeholder="Tên món, ví dụ: Canh chua cá linh bông điển điển"
+                      value={scriptTopic}
+                      disabled={scriptBusy || isRendering}
+                      onChange={(e) => setScriptTopic(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !scriptBusy) generateScript();
+                      }}
+                    />
+                    <button
+                      className="ai-btn"
+                      disabled={scriptBusy || isRendering || isUploading || status.upload === 'done' || !scriptTopic.trim()}
+                      onClick={generateScript}
+                    >
+                      {scriptBusy ? 'Đang soạn...' : 'Soạn kịch bản bằng AI'}
+                    </button>
+                  </div>
+                  <div className="hint">
+                    AI (Groq) viết đủ các cảnh: mở đầu, thu hái, sơ chế, nấu ăn, thưởng thức, kết. Kịch bản mới thay thế toàn bộ cảnh hiện tại.
+                  </div>
+                </div>
+                <div className="action-btns">
+                  {status.script !== 'approved' ? (
+                    <button
+                      className="primary"
+                      disabled={locked || busyAction === 'script'}
+                      onClick={() => post('script', {decision: 'approve'}, 'Đã duyệt kịch bản. Có thể tạo giọng và render.')}
+                    >
+                      Duyệt kịch bản
+                    </button>
+                  ) : (
+                    <button
+                      className="danger"
+                      disabled={locked || busyAction === 'script'}
+                      onClick={() => post('script', {decision: 'reject'}, 'Đã trả lại kịch bản.')}
+                    >
+                      Trả lại kịch bản
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Bước 2: giọng đọc */}
+              <div className="action-row">
+                <div className="action-info">
+                  <div className="step-line">
+                    <span className={`step-num ${status.tts === 'done' ? 'done' : status.tts === 'running' ? 'active' : ''}`}>2</span>
+                    <strong>Giọng đọc miền Tây</strong>
+                    <span className={`state s-${status.tts}`}>
+                      {status.tts === 'running' ? 'Đang đọc...' : status.tts === 'error' ? 'Lỗi' : status.tts === 'done' ? 'Đã tạo' : 'Chưa tạo'}
+                    </span>
+                  </div>
+                  <div className="hint">
+                    Tạo lại giọng cho tất cả cảnh. Script tự nới thời lượng cảnh cho vừa giọng.
+                  </div>
+                  {status.tts === 'running' || status.tts === 'error' ? (
+                    <div className="log">{status.ttsLog || 'Đang chạy...'}</div>
+                  ) : null}
+                </div>
+                <div className="action-btns">
+                  <select value={voice} onChange={(e) => setVoice(e.target.value)} disabled={isTtsRunning}>
+                    {VOICES.map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    disabled={locked || !status.script || status.script !== 'approved' || isTtsRunning || status.upload === 'done'}
+                    onClick={() => post('tts', {voice, speed: 0.95}, 'Đã bắt đầu tạo giọng đọc. Chờ vài phút.')}
+                  >
+                    {isTtsRunning ? 'Đang tạo giọng...' : 'Tạo giọng đọc'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Bước 3: render */}
+              <div className="action-row">
+                <div className="action-info">
+                  <div className="step-line">
+                    <span className={`step-num ${status.video === 'approved' || status.video === 'ready' ? 'done' : status.video === 'rendering' ? 'active' : ''}`}>3</span>
+                    <strong>Render video</strong>
+                    <span className={`state s-${status.video}`}>
+                      {status.video === 'rendering'
+                        ? status.renderStage === 'render'
+                          ? `Đang render ${status.renderProgress ?? 0}%`
+                          : status.renderStage ?? 'Đang chuẩn bị...'
+                        : status.video === 'ready'
+                          ? 'Chờ duyệt video'
+                          : status.video === 'approved'
+                            ? 'Đã duyệt'
+                            : status.video === 'rejected'
+                              ? 'Bị trả lại'
+                              : 'Chưa render'}
+                    </span>
+                  </div>
+                  {isRendering ? (
+                    <div className="progress">
+                      <div className="progress-bar" style={{width: `${status.renderProgress ?? 0}%`}} />
+                    </div>
+                  ) : null}
+                  {status.error ? <div className="error">{status.error}</div> : null}
+                  {hasVideo && status.video !== 'rendering' ? (
+                    <div className="hint">
+                      <a href={`/episodes/${id}/video.mp4`} target="_blank" rel="noreferrer">
+                        Mở file output.mp4
+                      </a>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="action-btns">
+                  {isRendering ? (
+                    <button className="danger" disabled={busyAction === 'render/cancel'} onClick={() => post('render/cancel', {}, 'Đã yêu cầu huỷ render.')}>
+                      Huỷ render
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={locked || status.script !== 'approved' || status.tts === 'running' || status.upload === 'done'}
+                      onClick={() => post('render', {}, 'Đã bắt đầu render.')}
+                    >
+                      Render video
+                    </button>
+                  )}
+                  {status.video === 'ready' || status.video === 'rejected' ? (
+                    <button
+                      className="ok"
+                      disabled={locked || busyAction === 'video'}
+                      onClick={() => post('video', {decision: 'approve'}, 'Đã duyệt video.')}
+                    >
+                      Duyệt video
+                    </button>
+                  ) : null}
+                  {status.video === 'ready' ? (
+                    <button
+                      className="danger"
+                      disabled={locked || busyAction === 'video'}
+                      onClick={() => post('video', {decision: 'reject'}, 'Đã trả lại video.')}
+                    >
+                      Trả lại video
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Bước 4: upload */}
+              <div className="action-row">
+                <div className="action-info">
+                  <div className="step-line">
+                    <span className={`step-num ${status.upload === 'done' ? 'done' : status.upload === 'uploading' ? 'active' : ''}`}>4</span>
+                    <strong>Upload YouTube</strong>
+                    <span className={`state s-${status.upload}`}>
+                      {status.upload === 'uploading'
+                        ? 'Đang upload...'
+                        : status.upload === 'done'
+                          ? 'Đã đăng'
+                          : status.upload === 'error'
+                            ? 'Lỗi'
+                            : 'Chờ duyệt video'}
+                    </span>
+                  </div>
+                  {status.video === 'approved' ? (
+                    <div className="hint">
+                      Chế độ đăng: <b>{episode.publish?.privacyStatus ?? 'private'}</b> (đổi ở tab “Tập video”).
+                    </div>
+                  ) : (
+                    <div className="hint">Cần duyệt video và kết nối YouTube trước.</div>
+                  )}
+                  {status.upload === 'done' && status.videoUrl ? (
+                    <div className="hint">
+                      <a href={status.videoUrl} target="_blank" rel="noreferrer">
+                        {status.videoUrl}
+                      </a>
+                    </div>
+                  ) : null}
+                  {status.upload === 'error' && status.error ? <div className="error">{status.error}</div> : null}
+                </div>
+                <div className="action-btns">
+                  <button
+                    className="primary"
+                    disabled={status.video !== 'approved' || status.upload === 'uploading' || status.upload === 'done' || !youtubeReady || dirty}
+                    onClick={() => post('upload', {}, 'Đã bắt đầu upload YouTube.')}
+                  >
+                    {isUploading ? 'Đang upload...' : 'Upload YouTube'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </>
+      ) : null}
 
       {showNew ? (
         <div className="modal-back" onClick={() => setShowNew(false)}>
